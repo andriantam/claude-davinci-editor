@@ -122,5 +122,5 @@ that relays commands from the service to these tools.
 - **Not built:** timeline writes and renders. The skill describes the guarded write workflow, but nothing writes to a project yet.
 - **Not built:** illustrative visuals and transcription. Their tooling is undecided.
 - **Untested:** Windows and Linux. The default install paths are in `resolve_tools/connect.py`.
-- **Not chosen:** a licence. Add one before publishing.
+- **Licence:** MIT. See [LICENSE](LICENSE).
 - **Optional, not installed:** the MCP server `samuelgursky/davinci-resolve-mcp`, reviewed in [docs/RESEARCH.md](docs/RESEARCH.md).
