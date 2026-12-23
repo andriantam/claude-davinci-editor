@@ -82,7 +82,13 @@ Track types are the strings `"video"`, `"audio"` and `"subtitle"`. Positions are
 - An empty timeline is a blank target only with the user's agreement.
 - Drop-frame is not modelled by `inspect`. Timecodes use the nominal frame rate.
 
-## 8. Optional MCP route
+## 8. Editing without Resolve
+
+When Resolve is closed, blocked or not wanted, use the `standalone-video-editor` skill. It can study a
+timeline in the open project, render the finished video itself, and rebuild the edit as a new timeline
+with `resolve-editor edit build`, which is the only command here that writes to a project.
+
+## 9. Optional MCP route
 
 For interactive agent control of Resolve, the open-source `samuelgursky/davinci-resolve-mcp`
 (MIT) is the most mature option. It is not installed. See `docs/RESEARCH.md` for the review and
