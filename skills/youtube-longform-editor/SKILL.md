@@ -8,7 +8,7 @@ description: Study long presenter-led YouTube videos (5 to 20 minutes or more, s
 Two jobs: **study** finished long films until their format can be written down, then **build** a new
 film in that format from new footage. The result is an editable Resolve timeline.
 
-- The measured format: [reference/format.md](reference/format.md)
+- The measured format: `.cache/formats/NAME.md`, written by Part 1 from the user's own films. It is not in the repository
 - The plan file a timeline is built from: [reference/plan-format.md](reference/plan-format.md)
 - Resolve guardrails, which also apply here: [davinci-resolve-editor](../davinci-resolve-editor/SKILL.md)
 
@@ -24,6 +24,7 @@ film in that format from new footage. The result is an editable Resolve timeline
 4. **Finished films are read-only.** Never change, relink, save or tidy a project that is being studied.
    Offline media in a reference is normal: note it, study what is online, and do not relink.
 5. **One language per timeline.** With two hosts, make one timeline each. Do not mix their takes.
+6. **Measured formats stay in the cache.** A studied channel's format and names are the user's own output. Write them to `.cache/formats/`, and keep them out of the repository and its commits.
 
 ## Part 1: study a finished film
 
@@ -66,7 +67,7 @@ closing list. Resolve exports black frames until its viewer has woken up; the co
 
 **6. Write down what is constant.** For each beat: what it is for, how long it lasts (lowest to highest),
 what is on screen, what is heard, and the usual first words. Keep measured facts apart from judgement.
-Add new findings to [reference/format.md](reference/format.md) if the user wants the format updated.
+Save the result as `.cache/formats/NAME.md`, with the sections: at a glance, beats in order, tracks, text, set pieces and mistakes. Add to that file when more films are studied.
 
 **7. Look for mistakes.** The outline points out chapters whose second line differs from the rest: a
 project name left over from the film it was copied from. Report these, and never carry them over.
@@ -114,7 +115,7 @@ resolve-editor footage mics CLIP.MP4 --from 12 --to 31
 
 ## Part 3: build the film
 
-1. **Outline on paper first.** One line per beat of [the format](reference/format.md): chapter, takes, seconds,
+1. **Outline on paper first.** One line per beat of the format file, `.cache/formats/NAME.md` (if there is none yet, run Part 1 on three or more films first): chapter, takes, seconds,
    cutaways. Leave out a chapter that was not filmed and say so. Do not fill it with invented material.
 2. **Write the plan** ([reference/plan-format.md](reference/plan-format.md)) in `.cache/edits/NAME/plan.json`.
    Then `resolve-editor youtube check PLAN` until it says OK, and read its notes.

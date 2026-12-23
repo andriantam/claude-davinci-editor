@@ -19,3 +19,6 @@ venv/
 .env
 .env.*
 !.env.example
+
+# A channel's measured format is the output of studying its films. Each person makes their own, in .cache/formats/.
+skills/youtube-longform-editor/reference/format.md

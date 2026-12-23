@@ -105,7 +105,7 @@ file. Study other people's videos for method; do not reuse their footage, music 
 `youtube outline` maps a finished film without changing it. A new film is written as a plan (presenter takes,
 cutaways, chapters, lists), checked with `youtube check`, built with `youtube build --yes`, and compared with
 its plan by `youtube verify`. Format: [plan-format.md](skills/youtube-longform-editor/reference/plan-format.md).
-The property-tour format was measured from finished films: [format.md](skills/youtube-longform-editor/reference/format.md).
+A channel's format is measured from your own finished films, as Part 1 of the skill describes, and kept in `.cache/formats/`. It is not in the repository.
 
 Music is never added. When a camera recorded two microphones on one track, the speaker's side plays on both
 sides, unless a second person is clearly heard on the other.
