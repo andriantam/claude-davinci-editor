@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "davinci-resolve-tools"
-version = "0.1.0"
-description = "Read-only tools for DaVinci Resolve Studio projects, built on Blackmagic's official scripting API."
+version = "0.2.0"
+description = "Inspect DaVinci Resolve Studio projects, study reference videos, and edit video with or without Resolve."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -19,6 +19,16 @@ classifiers = [
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Topic :: Multimedia :: Video",
+]
+
+[project.optional-dependencies]
+# Studying references and editing outside Resolve. ffmpeg must be installed separately.
+standalone = [
+    "numpy>=1.26",
+    "pillow>=10.1",
+    "yt-dlp",
+    "mlx-whisper; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "faster-whisper; sys_platform != 'darwin' or platform_machine != 'arm64'",
 ]
 
 [project.scripts]

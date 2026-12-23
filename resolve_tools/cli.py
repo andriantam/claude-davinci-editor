@@ -2,9 +2,21 @@
 
     resolve-editor check                       connection self-test (read-only)
     resolve-editor inspect [--timeline NAME]   read-only inspection; results go to the cache
+    resolve-editor study SOURCE                learn from a video file or link
+    resolve-editor study --timeline NAME       learn from a timeline in the open project (read-only)
+    resolve-editor footage scan FOLDER --name X    index a shoot: speech, pictures, formats
+    resolve-editor footage match X script.txt  the best takes for every script line
+    resolve-editor edit new NAME [--study X]   start an edit file
+    resolve-editor edit new NAME --script script.txt --footage X    start with a first cut
+    resolve-editor edit stills NAME            graded frames with text, without rendering
+    resolve-editor edit white NAME CLIP        measure a white object for the grade
+    resolve-editor edit check NAME             find mistakes before rendering
+    resolve-editor edit render NAME            make the finished video, without Resolve
+    resolve-editor edit verify NAME            check the finished video against its plan
+    resolve-editor edit build NAME --yes       rebuild the edit as a new Resolve timeline
     resolve-editor cache path                  where the cache is
     resolve-editor cache status                what is cached, and how much
-    resolve-editor cache clear TARGET --yes    delete "checks" or one project's cache
+    resolve-editor cache clear TARGET --yes    delete "checks", "study:NAME", "footage:NAME" or one project's cache
 
 Also runnable without installing: python3 -m resolve_tools <command>
 """
@@ -21,7 +33,7 @@ from resolve_tools import __version__, cache, check, inspect_project
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="resolve-editor",
-        description="Read-only tools for DaVinci Resolve Studio projects, through the official scripting API.",
+        description="Inspect DaVinci Resolve projects, study reference videos, and edit video with or without Resolve.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -34,12 +46,72 @@ def build_parser() -> argparse.ArgumentParser:
     p_inspect.add_argument("--paths", action="store_true", help="include clip file paths (cached only)")
     p_inspect.add_argument("--json", action="store_true", help="print the report as JSON")
 
+    p_study = sub.add_parser("study", help="learn how a reference video is cut, paced, spoken and titled")
+    p_study.add_argument("source", nargs="?", help="a video file, or a public YouTube, Instagram or other link")
+    p_study.add_argument("--timeline", metavar="NAME", help="study a timeline in the open Resolve project instead")
+    p_study.add_argument("--name", help="what to call the study")
+    p_study.add_argument("--language", metavar="CODE", help="spoken language, such as en or zh (default: detect)")
+    p_study.add_argument("--no-speech", action="store_true", help="skip the transcript")
+
+    p_footage = sub.add_parser("footage", help="index a shoot and find the best take for every script line")
+    fsub = p_footage.add_subparsers(dest="footage_command", required=True)
+    p_scan = fsub.add_parser("scan", help="read what every clip shows and says")
+    p_scan.add_argument("places", nargs="+", metavar="FOLDER", help="folders or video files")
+    p_scan.add_argument("--name", required=True, help="what to call this shoot; scan more into the same name to add to it")
+    p_scan.add_argument("--only", action="append", metavar="PATTERN", help='only file names like "MVI_01*" (repeatable)')
+    p_scan.add_argument("--language", metavar="CODE")
+    p_scan.add_argument("--no-speech", action="store_true", help="skip transcripts, for footage without talking")
+    p_match = fsub.add_parser("match", help="the best takes for each line of a script")
+    p_match.add_argument("name")
+    p_match.add_argument("script", help="a text file, one line per idea")
+
+    p_edit = sub.add_parser("edit", help="make a video from an edit file")
+    esub = p_edit.add_subparsers(dest="edit_command", required=True)
+    p_new = esub.add_parser("new", help="start an edit file")
+    p_new.add_argument("name")
+    p_new.add_argument("--study", metavar="NAME", help="take the shape and pace from this study")
+    p_new.add_argument("--script", metavar="FILE", help="arrange the best takes of these lines into a first cut")
+    p_new.add_argument("--footage", metavar="NAME", help="the scanned shoot to take them from")
+    p_new.add_argument("--take", action="append", default=[], metavar="LINE=CLIP", help="use this clip for a line (repeatable)")
+    p_words = esub.add_parser("words", help="transcribe a clip, so text can appear as it is said")
+    p_words.add_argument("name", help="an edit, by name or path")
+    p_words.add_argument("--clip", action="append", help="only this media key (repeatable)")
+    p_words.add_argument("--language", metavar="CODE")
+    p_echeck = esub.add_parser("check", help="find mistakes without rendering")
+    p_echeck.add_argument("name")
+    p_stills = esub.add_parser("stills", help="graded frames with their text, without rendering")
+    p_stills.add_argument("name")
+    p_stills.add_argument("--at", type=float, nargs="+", metavar="S", help="seconds in the finished video (default: every shot)")
+    p_stills.add_argument("--compare", action="store_true", help="also show each frame as filmed")
+    p_white = esub.add_parser("white", help="measure a white object, to balance a clip's colour")
+    p_white.add_argument("name")
+    p_white.add_argument("clip", help="a media key")
+    p_white.add_argument("--at", type=float, required=True, metavar="S", help="seconds in the clip")
+    p_white.add_argument("--box", type=float, nargs=4, required=True, metavar=("X", "Y", "W", "H"), help="the white area, as shares of the picture")
+    p_white.add_argument("--save", action="store_true", help="write it to the clip's grade")
+    p_verify = esub.add_parser("verify", help="check the finished video against its plan")
+    p_verify.add_argument("name")
+    p_verify.add_argument("--file", help="the video (default: the last full render)")
+    p_verify.add_argument("--speech", action="store_true", help="also check that every word is still there")
+    p_verify.add_argument("--language", metavar="CODE")
+    p_render = esub.add_parser("render", help="make the finished video")
+    p_render.add_argument("name")
+    p_render.add_argument("--draft", action="store_true", help="half size, for a quick look")
+    p_render.add_argument("--max-mb", type=float, metavar="N", help="keep each file under N megabytes")
+    p_render.add_argument("--sdr-copy", action="store_true", help="for an HDR edit, also save a separate ordinary-screen file")
+    p_render.add_argument("-o", "--output", help="where to save (default: next to the edit file)")
+    p_build = esub.add_parser("build", help="rebuild the edit as a new timeline in the open Resolve project")
+    p_build.add_argument("name")
+    p_build.add_argument("--timeline", metavar="NAME", help="name for the new timeline (default: the edit's title)")
+    p_build.add_argument("--project", metavar="NAME", help="refuse unless this project is open")
+    p_build.add_argument("--yes", action="store_true", help="actually write to the project")
+
     p_cache = sub.add_parser("cache", help="show or clear the project cache")
     csub = p_cache.add_subparsers(dest="cache_command", required=True)
     csub.add_parser("path", help="print the cache location")
     csub.add_parser("status", help="list cached projects and sizes")
     p_clear = csub.add_parser("clear", help="delete the checks or one project's cache")
-    p_clear.add_argument("target", help='"checks", or a project name')
+    p_clear.add_argument("target", help='"checks", "study:NAME", "footage:NAME", or a project name')
     p_clear.add_argument("--yes", action="store_true", help="actually delete")
     return parser
 
@@ -79,10 +151,131 @@ def _cache_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def _study_command(args: argparse.Namespace) -> int:
+    from resolve_tools import study
+    if bool(args.source) == bool(args.timeline):
+        print("ERROR: give a file or link, or --timeline NAME, not both", file=sys.stderr)
+        return 2
+    done = study.run(args.source, args.timeline, args.name, not args.no_speech, args.language)
+    print()
+    print("\n".join(study.beat_sheet(done["study"]).split("## Beats")[0].strip().splitlines()))
+    print(f"\nBeat sheet: {done['folder'] / 'study.md'}")
+    for sheet in done["study"]["sheets"]:
+        print(f"Pictures:   {sheet}")
+    return 0
+
+
+def _footage_command(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from resolve_tools import footage
+    if args.footage_command == "scan":
+        done = footage.scan(args.places, args.name, args.only, not args.no_speech, args.language)
+        print(f"\n{len(done['clips'])} clips known. List: {done['folder'] / 'footage.md'}")
+        for sheet in done["sheets"]:
+            print(f"Pictures:   {sheet}")
+        return 0
+    data, script = footage.load(args.name), Path(args.script).expanduser()
+    if not script.is_file():
+        print(f"ERROR: No script at {script}", file=sys.stderr)
+        return 2
+    print(footage.report(footage.match(data, footage.script_lines(script.read_text(encoding="utf-8"))), data))
+    return 0
+
+
+def _takes(pairs: list[str]) -> dict[int, str]:
+    from resolve_tools.edit import EditError
+    chosen = {}
+    for pair in pairs:
+        line, _, clip = pair.partition("=")
+        if not line.isdigit() or not clip:
+            raise EditError(f"--take needs LINE=CLIP, such as 3=a001, not {pair!r}")
+        chosen[int(line)] = clip
+    return chosen
+
+
+def _edit_command(args: argparse.Namespace) -> int:
+    from resolve_tools import edit
+    if args.edit_command == "new":
+        path = edit.create(args.name, args.study, args.script, args.footage, _takes(args.take))
+        print(f"Created {path}")
+        if args.script:
+            data = edit.load(str(path))
+            print(f"First cut: {len(data['scenes'])} scenes from {len(data['media'])} clips, {len(data['text'])} titles")
+            for line in data.get("missing", []):
+                print(f"note: not said in any take, so left out: {line}")
+            if data.get("cutaway_ideas"):
+                print("Cutaway ideas, by file name, are under cutaway_ideas. Look at the footage sheets before using one.")
+        return 0
+    if args.edit_command == "words":
+        for line in edit.add_words(args.name, args.clip, args.language):
+            print(line)
+        return 0
+    if args.edit_command == "white":
+        from resolve_tools import review
+        done = review.white(args.name, args.clip, args.at, tuple(args.box), args.save)
+        print(f'"white": {done["white"]}' + (f"  saved to {args.clip}" if args.save else ""))
+        print(f"Measured:   {done['picture']}")
+        return 0
+    data = edit.load(args.name)
+    if args.edit_command == "stills":
+        from resolve_tools import review
+        for sheet in review.stills(data, args.at, args.compare):
+            print(f"Pictures:   {sheet}")
+        return 0
+    if args.edit_command == "verify":
+        from pathlib import Path
+
+        from resolve_tools import review
+        results = review.verify(data, Path(args.file).expanduser() if args.file else None, args.speech, args.language)
+        for passed, finding in results:
+            print(("ok     " if passed else "CHECK  ") + finding)
+        return 0 if all(passed for passed, _ in results) else 1
+    if args.edit_command == "check":
+        placed = edit.plan(data)
+        for warning in placed.warnings:
+            print(f"note: {warning}")
+        print(f"OK: {placed.total / placed.fps:.2f} s, {len(placed.scenes)} scenes, {len(placed.pieces)} pieces, {len(placed.titles)} titles")
+        return 0
+    if args.edit_command == "render":
+        from pathlib import Path
+
+        from resolve_tools import render
+        done = render.render(data, Path(args.output).expanduser() if args.output else None, args.draft, args.max_mb, args.sdr_copy)
+        sound = done["sound"]
+        print(f"\n{done['seconds']} s, {sound['lufs']} LUFS, peak {sound['true_peak']} dBTP")
+        for path in done["files"]:
+            print(f"Video:  {path}  ({_human(path.stat().st_size)})")
+        for path in done["sheets"]:
+            print(f"Check:  {path}")
+        return 0
+    from resolve_tools import build
+    name = args.timeline or data.get("title", "Edit")
+    if not args.yes:
+        print(f"Would add a new timeline {name!r}, its media and a bin to the open Resolve project. Nothing else is changed.")
+        print("Re-run with --yes to build it.")
+        return 1
+    done = build.build(data, name, args.project)
+    print(f"Built {name!r} in project {done['project']!r}: {done['items']}")
+    for warning in done["warnings"]:
+        print(f"note: {warning}")
+    print("The project was not saved. Look at the timeline first, then save it in Resolve.")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "check":
         return check.run(as_json=args.json)
     if args.command == "inspect":
         return inspect_project.run(timeline=args.timeline, include_paths=args.paths, as_json=args.json)
+    if args.command in ("study", "edit", "footage"):
+        from resolve_tools.connect import ResolveConnectionError
+        from resolve_tools.edit import EditError
+        from resolve_tools.media import MediaError
+        try:
+            return {"study": _study_command, "edit": _edit_command, "footage": _footage_command}[args.command](args)
+        except (EditError, MediaError, ResolveConnectionError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
     return _cache_command(args)

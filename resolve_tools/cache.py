@@ -18,6 +18,8 @@ Layout (every path is relative to the root):
   resolve/projects/<slug>/transcripts/                   speech-to-text output, when used
   resolve/projects/<slug>/notes/                         human notes (never generated)
   resolve/projects/<slug>/archive/                       files moved here by hand
+  studies/<slug>/                                        what was learned from a reference video
+  edits/<slug>/                                          edit files, their scripts and finished videos
 
 The root contains a .gitignore with a single "*", so nothing under it can be committed,
 even if the cache is moved somewhere inside another repository.
@@ -41,7 +43,8 @@ PROJECT_SUBDIRS = ("inspect/timelines", "templates", "transcripts", "notes", "ar
 README_TEXT = """# Cache
 
 Everything davinci-resolve-tools generates lives here. The folder is git-ignored and
-can be deleted at any time; `resolve-editor cache clear` removes one project or the checks.
+can be deleted at any time, EXCEPT edits/, which holds your edit files and finished videos.
+`resolve-editor cache clear` removes one project, study, footage index or the checks, never an edit.
 
     config.json                                 optional local settings: script_api, script_lib
     resolve/checks/                             connection self-test reports
@@ -52,6 +55,9 @@ can be deleted at any time; `resolve-editor cache clear` removes one project or 
     resolve/projects/<slug>/transcripts/        speech-to-text output, when used
     resolve/projects/<slug>/notes/              human notes; keep them here, not in git
     resolve/projects/<slug>/archive/            files moved here by hand
+    studies/<slug>/                             what was learned from a reference video
+    footage/<slug>/                             index of a shoot: transcripts and picture sheets
+    edits/<slug>/                               edit files, scripts and finished videos: keep these
 """
 
 
@@ -148,14 +154,23 @@ def status(root: Path | None = None) -> list[dict[str, Any]]:
     if projects.exists():
         for folder in sorted(p for p in projects.iterdir() if p.is_dir()):
             entries.append(_summarise(f"resolve/projects/{folder.name}", folder))
+    for kind in ("studies", "footage", "edits"):
+        if (root / kind).exists():
+            for folder in sorted(p for p in (root / kind).iterdir() if p.is_dir()):
+                entries.append(_summarise(f"{kind}/{folder.name}", folder))
     return entries
 
 
 def clear(target: str, root: Path | None = None) -> Path:
-    """Delete either 'checks' or one project's folder. Only ever deletes inside resolve/."""
+    """Delete 'checks', a study ('study:NAME'), a footage index ('footage:NAME') or a project's folder. Never an edit."""
     root = root or cache_root()
-    base = (root / "resolve").resolve()
-    path = (base / "checks") if target == "checks" else (base / "projects" / slugify(target))
+    kind, _, named = target.partition(":")
+    shelf = {"study": "studies", "footage": "footage"}.get(kind) if named else None
+    base = (root / (shelf or "resolve")).resolve()
+    if shelf:
+        path = base / slugify(named)
+    else:
+        path = (base / "checks") if target == "checks" else (base / "projects" / slugify(target))
     path = path.resolve()
     if path == base or not path.is_relative_to(base):
         raise ValueError(f"refusing to clear {path}")
