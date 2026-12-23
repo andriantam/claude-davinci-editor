@@ -1,0 +1,21 @@
+# Project cache: every generated file (inspections, templates, transcripts, notes, reports, logs)
+.cache/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
