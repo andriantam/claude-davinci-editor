@@ -17,7 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from resolve_tools import build, cache, cli, color, edit, footage, media, review, study  # noqa: E402
+from resolve_tools import build, cache, cli, color, edit, footage, media, mics, review, study  # noqa: E402
 from tests.test_offline import TempCacheCase  # noqa: E402
 
 HAS_NUMPY = importlib.util.find_spec("numpy") is not None
@@ -107,6 +107,66 @@ class StudyTests(unittest.TestCase):
         self.assertTrue(study.is_link("https://example.com/v"))
         self.assertFalse(study.is_link("file:///etc/passwd"))
         self.assertFalse(study.is_link("/Users/me/clip.mp4"))
+
+
+@unittest.skipUnless(HAS_NUMPY, "needs numpy")
+class MicTests(unittest.TestCase):
+    """Two microphones in one stereo track: who speaks where decides what both sides should play."""
+
+    def sound(self, *parts):
+        """Each part is (seconds, left level, right level). The two people have different voices."""
+        import numpy as np
+        rng, out = np.random.default_rng(1), []
+        for seconds, left, right in parts:
+            count = int(seconds * mics.RATE)
+            swell = 0.6 + 0.4 * np.sin(np.arange(count) / mics.RATE * 2 * np.pi * 3)      # speech rises and falls
+            out.append(np.stack([rng.normal(size=count) * swell * 10 ** (left / 20), rng.normal(size=count) * swell * 10 ** (right / 20)], axis=1))
+        return np.concatenate(out).astype("f4")
+
+    def test_one_speaker_is_sent_to_both_sides(self):
+        for left, right, play in ((-30, -50, "left"), (-52, -31, "right")):
+            found = mics.judge(self.sound((4, left, right), (1, -75, -74), (3, left, right)))
+            self.assertEqual((found["case"], found["play"]), ("two-mics", play))
+
+    def test_a_clear_second_person_is_never_silenced(self):
+        found = mics.judge(self.sound((6, -30, -50), (2, -51, -33), (4, -30, -50)))
+        self.assertEqual((found["case"], found["play"]), ("two-voices", "both"))
+
+    def test_a_cough_or_faint_voice_on_the_other_side_is_not_a_second_person(self):
+        self.assertEqual(mics.judge(self.sound((6, -30, -50), (0.3, -55, -32), (4, -30, -50)))["play"], "left")
+        self.assertEqual(mics.judge(self.sound((6, -30, -52), (2, -62, -50), (4, -30, -52)))["play"], "left")
+
+    def test_a_second_person_with_short_pauses_still_counts(self):
+        words = [part for _ in range(4) for part in ((0.5, -52, -33), (0.2, -70, -70))]
+        self.assertEqual(mics.judge(self.sound((6, -30, -50), *words, (4, -30, -50)))["case"], "two-voices")
+
+    def test_only_the_part_used_decides(self):
+        sound = self.sound((4, -30, -50), (3, -51, -32))
+        self.assertEqual(mics.judge(sound)["play"], "both")
+        self.assertEqual(mics.judge(sound[:4 * mics.RATE])["play"], "left")
+        self.assertEqual(mics.judge(sound[4 * mics.RATE:])["play"], "right")
+
+    def test_ordinary_stereo_silence_and_a_dead_side(self):
+        voice = self.sound((4, -30, -30))
+        voice[:, 1] = voice[:, 0] * 0.95
+        self.assertEqual(mics.judge(voice)["case"], "same")
+        self.assertEqual(mics.judge(self.sound((4, -70, -71)))["case"], "quiet")
+        dead = self.sound((4, -28, -30))
+        dead[:, 1] = 0
+        self.assertEqual((mics.judge(dead)["case"], mics.judge(dead)["play"]), ("one-side", "left"))
+
+    def test_resolve_gets_one_microphone_on_both_sides_and_is_checked(self):
+        item = mock.Mock()
+        item.SetSourceAudioChannelMapping.side_effect = lambda text: setattr(item, "now", text) or True
+        item.GetSourceAudioChannelMapping.side_effect = lambda: item.now
+        mics.assign(item, "right")
+        self.assertEqual(mics.channels_of(item), [2, 2])
+        item.SetSourceAudioChannelMapping.reset_mock()
+        mics.assign(item, "both")                              # left alone, not rewritten
+        item.SetSourceAudioChannelMapping.assert_not_called()
+        item.GetSourceAudioChannelMapping.side_effect = lambda: mics.mapping("both")
+        with self.assertRaises(media.MediaError):
+            mics.assign(item, "left")
 
 
 class FakePool:
@@ -293,6 +353,12 @@ class EditTests(RenderedCase):
         edit.edit_path("Demo Reel").write_text(json.dumps(data))
         with self.assertRaisesRegex(edit.EditError, "unknown grade setting warmth"):
             edit.plan(edit.load("Demo Reel"))
+
+    def test_music_is_pointed_out_until_it_is_asked_for(self):
+        self.sample()
+        self.assertFalse(any("music" in w for w in edit.plan(edit.load("Demo Reel")).warnings))
+        data = {**edit.load("Demo Reel"), "audio": {"music": {"path": str(self.clips / "a.mp4")}}}
+        self.assertTrue(any("asked for music" in w for w in edit.plan(data).warnings))
 
     def test_new_edit_never_overwrites(self):
         self.sample()

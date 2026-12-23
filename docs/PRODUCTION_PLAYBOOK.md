@@ -33,7 +33,7 @@ committed, spent and remaining.
 3. **Ingest.** Import footage into a dated bin and leave the files where they are. Never rename the originals.
 4. **Rough cut** on a duplicated timeline, following the template track order.
 5. **Visuals.** Build the illustrative visuals as separate files, then place them on the template's graphics tracks.
-6. **Fine cut and sound.** Match the template's audio tracks. Check music licences before the mix.
+6. **Fine cut and sound.** Match the template's audio tracks. Add music only when the client asks for it, and check its licence before the mix. Put a single speaker's microphone on both sides.
 7. **Colour and subtitles.** Apply the grade. Check the subtitle track against each language's script.
 8. **QC.** Re-run `resolve-editor inspect --timeline "<version>"` and compare with the template. Check durations, track counts, missing media (offline clips), and audio levels.
 9. **Review.** Show the user the timeline. Wait for approval.

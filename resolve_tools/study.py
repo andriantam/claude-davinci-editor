@@ -41,7 +41,7 @@ def download(link: str, folder: Path) -> tuple[Path, dict[str, Any]]:
     try:
         import yt_dlp
     except ImportError as exc:
-        raise MediaError("Links need yt-dlp. Install it with: pip install 'davinci-resolve-tools[standalone]'") from exc
+        raise MediaError("Links need yt-dlp. Install it with: pip install 'claude-video-editor[standalone]'") from exc
 
     def too_long(info, *, incomplete=False):
         if (info.get("duration") or 0) > MAX_MINUTES * 60:

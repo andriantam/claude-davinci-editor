@@ -48,7 +48,11 @@ Read-only is the default. Before any write:
 2. **Ask before** `SaveProject`, `ExportProject`, deleting a timeline or a clip, moving media, starting a render, or uploading. These are hard to undo or outward-facing.
 3. **Do not run scripts from unknown sources** in Resolve's Scripts menu or Console. Keep Resolve's automatic scripted actions on "Allow safe".
 4. **Do not** call the deprecated Database APIs. Use the ProjectLibrary APIs (Resolve 21.2 changelog).
-5. After each write, re-run `resolve-editor inspect --timeline "<name>"` and compare the new `track_counts` and item names with the template. Report any difference. Do not claim success without this check.
+5. **No music until the user asks for it.** Leave the music track empty, also when the reference timeline has one.
+6. **Two microphones on one track:** before placing a talking clip, run `resolve-editor footage mics CLIP --from S --to S`. When only one
+   person speaks, set the timeline clip's audio so their channel plays on left and right (`mics.assign`). When a second person is clearly
+   heard on the other channel, leave the clip as recorded. Change the timeline clip, never the media pool clip.
+7. After each write, re-run `resolve-editor inspect --timeline "<name>"` and compare the new `track_counts` and item names with the template. Report any difference. Do not claim success without this check.
 
 ## 5. Template workflow (follow a reference project)
 

@@ -122,7 +122,11 @@ House defaults. The reference or the user's wishes override them:
 - **Stabilised:** `"stabilize": 1` for the whole edit (new edits start with it; steady shots are left alone), less or 0 on a shot whose
   movement is the point. It cannot remove motion blur, and fast whip moves stay fast. Check heads and hands at the edges.
 - **HDR footage stays HDR**, delivered as one HLG file, which also plays on ordinary screens.
-- The presenter's voice is always heard. No music unless the user wants it; then it sits under the voice.
+- **No music until the user asks for it**, in any version, drafts included, even when the reference has music. `edit check` points out
+  music in an edit. When the user does ask, it sits under the voice.
+- The presenter's voice is always heard, in both ears. Some shoots record two microphones on one track, one left and one right:
+  `resolve-editor footage mics CLIP --from S --to S` says who is where in the stretch used, and `edit check` points out scenes whose
+  `voice.channel` does not fit. Play the speaker's side on both sides, unless a second person is clearly heard on the other: then keep both.
 
 ## 6. Render and check
 

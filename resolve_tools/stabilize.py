@@ -45,7 +45,7 @@ def need_numpy():
         import numpy
     except ImportError as exc:
         raise MediaError("numpy is needed for stabilisation. Install it with: "
-                         "pip install 'davinci-resolve-tools[standalone]'") from exc
+                         "pip install 'claude-video-editor[standalone]'") from exc
     return numpy
 
 

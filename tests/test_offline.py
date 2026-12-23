@@ -187,7 +187,7 @@ class CacheTests(TempCacheCase):
     def test_find_project_root_uses_package_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp).resolve()
-            (tmp / "pyproject.toml").write_text('[project]\nname = "davinci-resolve-tools"\n')
+            (tmp / "pyproject.toml").write_text('[project]\nname = "claude-video-editor"\n')
             deep = tmp / "a" / "b"
             deep.mkdir(parents=True)
             self.assertEqual(cache.find_project_root(deep), tmp)

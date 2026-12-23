@@ -338,6 +338,8 @@ def plan(edit: dict[str, Any]) -> Plan:
                        [("voiceover", edit.get("audio", {}).get("voiceover"))]:
         if item and not media_file(edit, item["path"]).is_file():
             errors.append(f"{label}: file not found: {item['path']}")
+    if edit.get("audio", {}).get("music"):
+        warnings.append("music is on: keep it only if the user has asked for music in this video")
     if errors:
         raise EditError("\n".join(errors))
     return Plan(fps, clock, end_at, pieces, titles, scenes, warnings)
@@ -432,7 +434,7 @@ def add_words(name_or_path: str, only: list[str] | None = None, language: str | 
             continue
         heard = transcribe(path, language)
         if heard is None:
-            raise MediaError("No Whisper package is installed. Install one with: pip install 'davinci-resolve-tools[standalone]'")
+            raise MediaError("No Whisper package is installed. Install one with: pip install 'claude-video-editor[standalone]'")
         cache.write_json(folder / "words" / f"{cache.slugify(key)}.json", heard)
         item["words"] = f"words/{cache.slugify(key)}.json"
         report.append(f"{key}: {heard['text']}")

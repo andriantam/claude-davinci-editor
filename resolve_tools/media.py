@@ -117,7 +117,7 @@ def need_pillow():
         from PIL import Image, ImageDraw, ImageFilter, ImageFont
     except ImportError as exc:
         raise MediaError("Pillow is needed for pictures and titles. Install it with: "
-                         "pip install 'davinci-resolve-tools[standalone]'") from exc
+                         "pip install 'claude-video-editor[standalone]'") from exc
     return Image, ImageDraw, ImageFilter, ImageFont
 
 

@@ -19,10 +19,11 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from fnmatch import fnmatch
 from functools import lru_cache
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
-from resolve_tools import cache, color
+from resolve_tools import cache, color, mics
 from resolve_tools.edit import EditError
 from resolve_tools.media import MediaError, contact_sheets, grab_frame, loudness, probe
 
@@ -35,6 +36,7 @@ CJK = "\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff"
 PIECES = re.compile(rf"\d[\d,]*|[{CJK}]|[^\W\d_{CJK}]+")
 GOOD, USABLE = 0.75, 0.45     # how much of a line a take must cover
 PAUSE = 0.9                   # seconds of silence worth cutting out
+HAS_NUMPY = find_spec("numpy") is not None
 
 
 # ---------------------------------------------------------------- scanning
@@ -89,6 +91,8 @@ def scan(places: list[str], name: str, only: list[str] | None = None, speech: bo
             else:
                 cache.write_json(folder / "words" / f"{key}.json", heard)
                 clip.update(said=heard["text"], words=f"words/{key}.json")
+        if speech and info["channels"] == 2 and HAS_NUMPY:
+            clip["mics"] = mics.listen(path)
         clips[str(path)] = clip
         log(f"  {n}/{len(videos)} {path.name}: {clip['said'][:90] or 'no speech read'}")
         _save(folder, name, clips)                   # kept as it goes, so a stopped scan continues where it was
@@ -108,10 +112,10 @@ def _free_key(key: str, taken: set[str]) -> str:
 def _save(folder: Path, name: str, clips: dict[str, dict[str, Any]]) -> dict[str, Any]:
     data = {"kind": "footage", "name": name, "clips": sorted(clips.values(), key=lambda c: c["path"])}
     cache.write_json(folder / "footage.json", data)
-    rows = [f"| {c['key']} | {c['seconds']:.1f} | {c['width']}x{c['height']} | {c['hdr'] or 'SDR'} | {Path(c['path']).parent.name} | {c['said'].replace('|', '/')} |"
+    rows = [f"| {c['key']} | {c['seconds']:.1f} | {c['width']}x{c['height']} | {c['hdr'] or 'SDR'} | {Path(c['path']).parent.name} | {c.get('mics', {}).get('case', '')} | {c['said'].replace('|', '/')} |"
             for c in data["clips"]]
-    (folder / "footage.md").write_text("\n".join([f"# Footage: {name}", "", "| Clip | Seconds | Size | Colour | Folder | Said |",
-                                                  "|---|---|---|---|---|---|", *rows]) + "\n", encoding="utf-8")
+    (folder / "footage.md").write_text("\n".join([f"# Footage: {name}", "", "| Clip | Seconds | Size | Colour | Folder | Mics | Said |",
+                                                  "|---|---|---|---|---|---|---|", *rows]) + "\n", encoding="utf-8")
     return data
 
 
@@ -466,9 +470,12 @@ def arrange(data: dict[str, Any], matched: list[dict[str, Any]], pick_channel=No
 
 
 def best_channel(path: Path, start: float, stop: float) -> str:
-    """Cameras often record a microphone on one side only. Use that side; otherwise both."""
+    """The side whose microphone the speaker wears, or both when a second person is clear on the other. See mics.py."""
     if probe(path)["channels"] != 2:
         return "mix"
+    if HAS_NUMPY:
+        play = mics.listen(path, start, stop)["play"]
+        return "mix" if play == "both" else play
     left, right = (loudness(path, start, max(stop - start, 1.0), f"pan=mono|c0=c{c}")["lufs"] for c in (0, 1))
     return "mix" if abs(left - right) < 3 else "left" if left > right else "right"
 
