@@ -36,22 +36,22 @@ def is_link(source: str) -> bool:
     return urlsplit(source).scheme in ("http", "https")
 
 
-def download(link: str, folder: Path) -> tuple[Path, dict[str, Any]]:
+def download(link: str, folder: Path, height: int = 1920, minutes: int = MAX_MINUTES) -> tuple[Path, dict[str, Any]]:
     """Fetch a public video for study. Never signs in and never uses browser cookies."""
     try:
         import yt_dlp
     except ImportError as exc:
-        raise MediaError("Links need yt-dlp. Install it with: pip install 'davinci-resolve-tools[standalone]'") from exc
+        raise MediaError("Links need yt-dlp. Install it with: pip install 'claude-video-editor[standalone]'") from exc
 
     def too_long(info, *, incomplete=False):
-        if (info.get("duration") or 0) > MAX_MINUTES * 60:
-            return f"longer than {MAX_MINUTES} minutes"
+        if (info.get("duration") or 0) > minutes * 60:
+            return f"longer than {minutes} minutes"
         return None
 
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.glob("source.*"):
         old.unlink()
-    options = {"format": "bv*[height<=1920]+ba/b[height<=1920]/b", "merge_output_format": "mp4", "noplaylist": True,
+    options = {"format": f"bv*[height<={height}]+ba/b[height<={height}]/b", "merge_output_format": "mp4", "noplaylist": True,
                "outtmpl": str(folder / "source.%(ext)s"), "quiet": True, "no_warnings": True, "noprogress": True,
                "match_filter": too_long, "ffmpeg_location": str(Path(tool("ffmpeg")).parent)}
     try:
@@ -63,7 +63,7 @@ def download(link: str, folder: Path) -> tuple[Path, dict[str, Any]]:
                          "and study the file instead.") from exc
     files = [p for p in folder.glob("source.*") if p.suffix not in (".part", ".ytdl")]
     if not files:
-        raise MediaError(f"Nothing was downloaded. The video may be private, live, or longer than {MAX_MINUTES} minutes.")
+        raise MediaError(f"Nothing was downloaded. The video may be private, live, or longer than {minutes} minutes.")
     return files[0], {"title": info.get("title"), "by": info.get("uploader"), "link": info.get("webpage_url") or link}
 
 
@@ -313,16 +313,17 @@ def study_file(path: Path, about: dict[str, Any], speech: bool, language: str | 
     info = probe(path)
     if not info["has_video"] or is_image(path):
         raise MediaError(f"Not a video: {path}")
-    cuts, picture = scan(path)
+    with ThreadPoolExecutor(2) as pool:                # picture and sound are read while the speech is
+        seen, level = pool.submit(scan, path), pool.submit(loudness, path) if info["has_audio"] else None
+        heard = transcribe(path, language) if speech and info["has_audio"] else None
+        (cuts, picture), sound = seen.result(), level.result() if level else None
     shots = shots_from_cuts(cuts, info["duration"])
     study = {"kind": "study", "source": about, "format": {k: info[k] for k in ("width", "height", "fps", "duration", "hdr")},
              "pace": pace(shots, info["duration"]), "picture": picture,
-             "sound": loudness(path) if info["has_audio"] else None, "speech": None, "shots": shots}
-    if speech and info["has_audio"]:
-        heard = transcribe(path, language)
-        if heard:
-            study["speech"] = speech_summary(heard, info["duration"])
-            attach_speech(shots, heard["words"])
+             "sound": sound, "speech": None, "shots": shots}
+    if heard:
+        study["speech"] = speech_summary(heard, info["duration"])
+        attach_speech(shots, heard["words"])
     return study, path
 
 
@@ -360,7 +361,8 @@ def study_folder(name: str) -> Path:
 
 
 def run(source: str | None, timeline: str | None = None, name: str | None = None, speech: bool = True,
-        language: str | None = None, log=print) -> dict[str, Any]:
+        language: str | None = None, log=print, ready: tuple[Path, dict[str, Any]] | None = None, every_shot: bool = True) -> dict[str, Any]:
+    """`ready` is a link already fetched, with what is known about it. Without `every_shot`, only the sheets by time are made."""
     cache.ensure_root()
     video = None
     if timeline:
@@ -372,8 +374,9 @@ def run(source: str | None, timeline: str | None = None, name: str | None = None
         if is_link(source):
             label = name or "-".join(x for x in (urlsplit(source).netloc.removeprefix("www."), urlsplit(source).path, urlsplit(source).query) if x)[:80]
             folder = study_folder(label)
-            log("Fetching the video")
-            path, about = download(source, folder)
+            if not ready:
+                log("Fetching the video")
+            path, about = ready or download(source, folder)
             about = {"type": "link", "reference": source, **about}
         else:
             path = Path(source).expanduser().resolve()
@@ -385,7 +388,7 @@ def run(source: str | None, timeline: str | None = None, name: str | None = None
     if speech and study["speech"] is None:
         log("  note: no transcript (no speech track, or no Whisper package installed)")
     log("Making picture sheets")
-    study["sheets"] = [str(p) for p in sheets(study["shots"], folder, video, study["format"]["duration"])]
+    study["sheets"] = [str(p) for p in sheets(study["shots"] if every_shot else [], folder, video, study["format"]["duration"])]
     cache.write_json(folder / "study.json", study)
     (folder / "study.md").write_text(beat_sheet(study), encoding="utf-8")
     return {"folder": folder, "study": study}

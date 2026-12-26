@@ -150,8 +150,11 @@ def _fill_gaps(times: list[tuple[float, float] | None], begin: float, end: float
 
 # ---------------------------------------------------------------- laying out the timeline
 
-def plan(edit: dict[str, Any]) -> Plan:
-    """Check the edit and place everything on whole frames. Raises EditError listing every problem."""
+def plan(edit: dict[str, Any], offline: list[str] | None = None) -> Plan:
+    """Check the edit and place everything on whole frames. Raises EditError listing every problem.
+
+    Give a list as `offline` to look at an edit while its drive is away: missing files are added to it instead of refused.
+    """
     errors: list[str] = []
     warnings: list[str] = []
     fps = float(edit.get("fps", 30))
@@ -163,7 +166,10 @@ def plan(edit: dict[str, Any]) -> Plan:
         try:
             info[key] = probe(path)
         except MediaError as exc:
-            errors.append(f"media {key!r}: {exc}")
+            if offline is None or path.is_file():
+                errors.append(f"media {key!r}: {exc}")
+            else:
+                offline.append(str(path))
 
     def clip_ok(where: str, clip: str, source: float, seconds: float) -> bool:
         if clip not in media:
@@ -337,7 +343,12 @@ def plan(edit: dict[str, Any]) -> Plan:
                        [("sound effect", e) for e in edit.get("audio", {}).get("sfx", [])] + \
                        [("voiceover", edit.get("audio", {}).get("voiceover"))]:
         if item and not media_file(edit, item["path"]).is_file():
-            errors.append(f"{label}: file not found: {item['path']}")
+            if offline is None:
+                errors.append(f"{label}: file not found: {item['path']}")
+            else:
+                offline.append(str(media_file(edit, item["path"])))
+    if edit.get("audio", {}).get("music"):
+        warnings.append("music is on: keep it only if the user has asked for music in this video")
     if errors:
         raise EditError("\n".join(errors))
     return Plan(fps, clock, end_at, pieces, titles, scenes, warnings)
@@ -363,11 +374,14 @@ def first_font(kind: str) -> dict[str, Any]:
 
 
 def create(name: str, study: str | None = None, script: str | None = None, footage: str | None = None,
-           takes: dict[int, str] | None = None) -> Path:
+           takes: dict[int, str] | None = None, style: str | None = None) -> Path:
     """Write a new edit file with the canvas, frame rate and targets of a study. Never overwrites one.
 
+    `style` is a studied format (see formats.py): the shape most of its videos have, and their middle figures as the target.
     With a script and a scanned shoot it is already a first cut: the best take of every line, in order, captioned.
     """
+    if study and style:
+        raise EditError("Give --study or --format, not both.")
     if bool(script) != bool(footage):
         raise EditError("Give both --script and --footage, or neither.")
     folder = cache.ensure_root() / "edits" / cache.slugify(name)
@@ -386,6 +400,15 @@ def create(name: str, study: str | None = None, script: str | None = None, foota
         notes = {"study": study, "seconds": round(shape["duration"], 1), "average_shot": pace["average_shot"],
                  "cuts_in_first_3s": pace["cuts_in_first_3s"],
                  "words_per_minute": (learned.get("speech") or {}).get("words_per_minute")}
+    if style:
+        from resolve_tools import formats
+        learned = formats.load(style)
+        shapes = [cache.read_json(cache.cache_root() / "studies" / cache.slugify(v["study"]) / "study.json")["format"] for v in learned["videos"]]
+        upright = sum(s["height"] > s["width"] for s in shapes) * 2 > len(shapes)
+        size = [1080, 1920] if upright else [1920, 1080]
+        rates = [min((24, 25, 30, 50, 60), key=lambda rate: abs(rate - s["fps"])) for s in shapes]
+        fps = max(rates, key=rates.count)
+        notes = {"format": style, **{k: s["middle"] for k, s in learned["shared"].items()}}
     cut: dict[str, Any] = {"media": {}, "scenes": [], "text": []}
     if script and footage:
         from resolve_tools import footage as shoot
@@ -399,15 +422,22 @@ def create(name: str, study: str | None = None, script: str | None = None, foota
     serif, sans = first_font("serif"), first_font("sans")
     if re.search("[\u3040-\u30ff\u3400-\u9fff]", "".join(line["text"] for t in cut["text"] for line in t["lines"])):
         serif = sans = first_font("cjk")             # Latin fonts have no such characters
+    looks = {"main": {**serif, "size": 118, "y": 1385, "color": "#FAF7F0"},
+             "label": {**sans, "size": 36, "y": 1286, "color": "#FAF7F0", "tracking": 7},
+             "number": {**serif, "size": 250, "y": 1300, "color": "#FAF7F0"},
+             "unit": {**serif, "size": 96, "y": 1435, "color": "#FAF7F0"},
+             "note": {**sans, "size": 26, "y": 1590, "color": "#FAF7F0", "reveal": "fade"}}
+    shade = {"y": 1370, "height": 430, "opacity": 0.34}
+    if size[0] >= size[1]:                           # lengths are counted on a height of 1080 here, so the upright places would be below the picture
+        for look, (big, at) in {"main": (84, 912), "label": (28, 838), "number": (170, 850), "unit": (68, 946), "note": (24, 1012)}.items():
+            looks[look].update(size=big, y=at)
+        shade = {"y": 900, "height": 320, "opacity": 0.34}
+        for line in (line for entry in cut["text"] for line in entry["lines"] if "y" in line):
+            line["y"] = 752                          # the label above a large number
     return cache.write_json(path, {
         "title": name, "canvas": size, "fps": fps, "color": "auto", "target": notes,
         "grade": {"contrast": 1.16, "saturation": 1.3, "correct": 0.6}, "stabilize": 1, "media": cut.pop("media"),
-        "styles": {"main": {**serif, "size": 118, "y": 1385, "color": "#FAF7F0"},
-                   "label": {**sans, "size": 36, "y": 1286, "color": "#FAF7F0", "tracking": 7},
-                   "number": {**serif, "size": 250, "y": 1300, "color": "#FAF7F0"},
-                   "unit": {**serif, "size": 96, "y": 1435, "color": "#FAF7F0"},
-                   "note": {**sans, "size": 26, "y": 1590, "color": "#FAF7F0", "reveal": "fade"}},
-        "shade": {"y": 1370, "height": 430, "opacity": 0.34},
+        "styles": looks, "shade": shade,
         **cut, "audio": {"loudness": -15}})
 
 
@@ -432,7 +462,7 @@ def add_words(name_or_path: str, only: list[str] | None = None, language: str | 
             continue
         heard = transcribe(path, language)
         if heard is None:
-            raise MediaError("No Whisper package is installed. Install one with: pip install 'davinci-resolve-tools[standalone]'")
+            raise MediaError("No Whisper package is installed. Install one with: pip install 'claude-video-editor[standalone]'")
         cache.write_json(folder / "words" / f"{cache.slugify(key)}.json", heard)
         item["words"] = f"words/{cache.slugify(key)}.json"
         report.append(f"{key}: {heard['text']}")

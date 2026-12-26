@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "davinci-resolve-tools"
+name = "claude-video-editor"
 version = "0.2.0"
 description = "Inspect DaVinci Resolve Studio projects, study reference videos, and edit video with or without Resolve."
 readme = "README.md"
@@ -36,3 +36,6 @@ resolve-editor = "resolve_tools.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["resolve_tools*"]
+
+[tool.setuptools.package-data]
+resolve_tools = ["*.swift"]
