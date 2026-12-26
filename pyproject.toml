@@ -36,3 +36,6 @@ resolve-editor = "resolve_tools.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["resolve_tools*"]
+
+[tool.setuptools.package-data]
+resolve_tools = ["*.swift"]

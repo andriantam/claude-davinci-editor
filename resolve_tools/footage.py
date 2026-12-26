@@ -5,8 +5,8 @@
     resolve-editor edit new NAME --script script.txt --footage SHOOT     a first cut from them
 
 The index goes to <cache>/footage/<slug>/. Footage is only read. Matching compares words, not meaning:
-it finds who says a line and where, and suggests cutaways by file and folder name. Choosing which
-picture fits a line still takes someone looking at the sheets.
+it finds who says a line and where. Cutaways come from what clips show once the shoot is tagged (see tags.py), and from
+file and folder names before that. Choosing which picture fits a line still takes someone looking.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
-from resolve_tools import cache, color, mics
+from resolve_tools import cache, color, mics, tags
 from resolve_tools.edit import EditError
 from resolve_tools.media import MediaError, contact_sheets, grab_frame, loudness, probe
 
@@ -119,18 +119,23 @@ def _save(folder: Path, name: str, clips: dict[str, dict[str, Any]]) -> dict[str
     return data
 
 
+def looks(folder: Path, clips: list[dict[str, Any]]) -> dict[str | None, str]:
+    """For each kind of colour in these clips, the filter that shows it on an ordinary screen."""
+    return {None: "", **{kind: f"format=gbrp10le,lut3d='{color.cube(name, folder / 'luts')}':interp=tetrahedral"
+                         for kind, name in (("HDR PQ", "pq_to_sdr"), ("HDR HLG", "hlg_to_sdr")) if any(c["hdr"] == kind for c in clips)}}
+
+
 def _sheets(folder: Path, clips: list[dict[str, Any]]) -> list[Path]:
     """Three moments of every clip. The label gives the clip's key and the second shown."""
     for old in folder.glob("sheet-*.jpg"):
         old.unlink()
-    looks = {None: "", **{kind: f"format=gbrp10le,lut3d='{color.cube(name, folder / 'luts')}':interp=tetrahedral"
-                          for kind, name in (("HDR PQ", "pq_to_sdr"), ("HDR HLG", "hlg_to_sdr")) if any(c["hdr"] == kind for c in clips)}}
+    shown = looks(folder, clips)
     jobs = [(c, c["seconds"] * share) for c in clips for share in (0.15, 0.5, 0.85)]
     with tempfile.TemporaryDirectory() as tmp:
         def grab(job):
             i, (clip, at) = job
             try:
-                return grab_frame(clip["path"], at, Path(tmp) / f"{i:05d}.jpg", 300, looks[clip["hdr"]]), f"{clip['key'][:16]} {at:.0f}s"
+                return grab_frame(clip["path"], at, Path(tmp) / f"{i:05d}.jpg", 300, shown[clip["hdr"]], quick=True), f"{clip['key'][:16]} {at:.0f}s"
             except MediaError:
                 return None
         with ThreadPoolExecutor(3) as pool:
@@ -143,9 +148,11 @@ def load(name: str) -> dict[str, Any]:
     data = cache.read_json(folder / "footage.json")
     if not data:
         raise EditError(f"No footage called {name!r}. Run: resolve-editor footage scan FOLDER --name {name!r}")
+    tagged, looked = cache.read_json(folder / "tags.json") or {}, cache.read_json(folder / "looked.json") or {}
     for clip in data["clips"]:
         raw = cache.read_json(folder / clip["words"]) if clip.get("words") else None
         clip["heard"] = raw["words"] if raw else []
+        clip["tagged"], clip["looked"] = tagged.get(clip["key"]), looked.get(clip["key"])
     return data
 
 
@@ -393,7 +400,8 @@ def match(data: dict[str, Any], lines: list[str], takes: dict[int, str] | None =
                 raise EditError(f"--take {number}={asked}: that clip does not say line {number}")
             found = [chosen] + [t for t in found if t is not chosen]
         previous = found[0] if found else previous
-        result.append({"line": number, "text": line, "takes": found, "cutaways": cutaway_ideas(data, line)})
+        ideas = tags.for_line(data, line) if any(c.get("tagged") or c.get("looked") for c in data["clips"]) else {"use": [], "look": [], "none": []}
+        result.append({"line": number, "text": line, "takes": found, "cutaways": [h["key"] for h in ideas["use"]] or cutaway_ideas(data, line), "pictures": ideas})
     return result
 
 
@@ -417,14 +425,20 @@ def report(matched: list[dict[str, Any]], data: dict[str, Any]) -> str:
         for take in item["takes"][:3]:
             missing = f"   (not said: {' '.join(take.extra)})" if take.extra else ""
             out.append(f"   {take.score:.2f}  {take.clip}  {take.start:.2f}-{take.end:.2f}  {' '.join(take.words)}{missing}")
-        if item["cutaways"]:
+        shown = item.get("pictures") or {"use": [], "look": [], "none": []}
+        for label, hits in (("shows", shown["use"]), ("look first", shown["look"])):
+            for h in hits:
+                out.append(f"   {label}: {h['key']} {h['from']:.0f}-{h['to']:.0f}s  {h['level']}, {h['why']}")
+        if shown["none"]:
+            out.append("   no picture found of: " + ", ".join(shown["none"]))
+        if item["cutaways"] and not shown["use"]:
             out.append("   by name: " + ", ".join(f"{k} ({Path(paths[k]).parent.name})" for k in item["cutaways"]))
     return "\n".join(out)
 
 
 # ---------------------------------------------------------------- arranging a first cut
 
-def arrange(data: dict[str, Any], matched: list[dict[str, Any]], pick_channel=None) -> dict[str, Any]:
+def arrange(data: dict[str, Any], matched: list[dict[str, Any]]) -> dict[str, Any]:
     """Media, scenes and captions for an edit file: the best take of every line, in script order."""
     clips = {c["key"]: c for c in data["clips"]}
     folder, parts, missing = index_folder(data["name"]), [], []
@@ -441,7 +455,8 @@ def arrange(data: dict[str, Any], matched: list[dict[str, Any]], pick_channel=No
         for n, run in enumerate(runs):
             before = sum(p["line"] == item["line"] for p in parts)
             parts.append({"id": f"line{item['line']}" + (chr(97 + before) if before else ""), "line": item["line"], "clip": take.clip, "words": [take.words[i] for i in run],
-                          "times": [take.times[i] for i in run], "ideas": item["cutaways"], "jump": n > 0})
+                          "times": [take.times[i] for i in run], "ideas": item["cutaways"], "jump": n > 0,
+                          "shown": {h["key"]: h for h in (item.get("pictures") or {}).get("use", [])}})
     if not parts:
         raise EditError("None of the script lines are said in this footage, so there is nothing to arrange.")
     scenes, text, media = [], [], {}
@@ -462,20 +477,27 @@ def arrange(data: dict[str, Any], matched: list[dict[str, Any]], pick_channel=No
         media.setdefault(part["clip"], {"path": clip["path"], "words": str(folder / clip["words"]), "voice": {}})
     for scene, part in zip(scenes, parts):
         text += captions(scene, part["words"], part["times"])
-    for key, item in media.items():
-        used = [s for s in scenes if s["clip"] == key]
-        item["voice"]["channel"] = (pick_channel or best_channel)(Path(item["path"]), used[0]["in"], used[0]["out"])
-    ideas = [{"scene": p["id"], "say": " ".join(p["words"]), "clips": [{"key": k, "path": clips[k]["path"]} for k in p["ideas"]]} for p in parts if p["ideas"]]
+    used = {key: next(s for s in scenes if s["clip"] == key) for key in media}
+    for key, channel in best_channels({key: (Path(media[key]["path"]), s["in"], s["out"]) for key, s in used.items()}).items():
+        media[key]["voice"]["channel"] = channel
+    ideas = [{"scene": p["id"], "say": " ".join(p["words"]), "clips": [
+        {"key": k, "path": clips[k]["path"], **({"in": p["shown"][k]["from"], "to": p["shown"][k]["to"], "why": p["shown"][k]["why"]} if k in p["shown"] else {})}
+        for k in p["ideas"]]} for p in parts if p["ideas"]]
     return {"media": media, "scenes": scenes, "text": text, "cutaway_ideas": ideas, "missing": missing}
 
 
-def best_channel(path: Path, start: float, stop: float) -> str:
-    """The side whose microphone the speaker wears, or both when a second person is clear on the other. See mics.py."""
+def best_channels(clips: dict[str, tuple[Path, float, float]]) -> dict[str, str]:
+    """For the stretch used of each clip, the side whose microphone the speaker wears. See mics.py."""
+    if not HAS_NUMPY:
+        return {key: _louder_side(*clip) for key, clip in clips.items()}
+    found = {key: mics.listen(*clip) for key, clip in clips.items()}
+    mics.settle(found)
+    return {key: "mix" if f["play"] == "both" else f["play"] for key, f in found.items()}
+
+
+def _louder_side(path: Path, start: float, stop: float) -> str:
     if probe(path)["channels"] != 2:
         return "mix"
-    if HAS_NUMPY:
-        play = mics.listen(path, start, stop)["play"]
-        return "mix" if play == "both" else play
     left, right = (loudness(path, start, max(stop - start, 1.0), f"pan=mono|c0=c{c}")["lufs"] for c in (0, 1))
     return "mix" if abs(left - right) < 3 else "left" if left > right else "right"
 

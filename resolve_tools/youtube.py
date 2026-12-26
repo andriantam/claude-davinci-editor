@@ -28,11 +28,13 @@ from resolve_tools.edit import EditError
 from resolve_tools.media import is_image, loudness, need_pillow, probe
 
 CHAPTER_TITLE, CONTACT_TITLE = "Draw On 2 Lines Lower Third", "Clean and Simple"      # titles that come with Resolve
+CHAPTER_LINE = {"DrawOn2Lines_LowerThird": {"Input19": 1.0, "Input20": 1.0, "Input21": 1.0}}      # the drawn line, white
+CONTACT_PLACE = {"Transform1": {"Center": {1: 0.046, 2: 0.929}}}                                  # top left, as in the finished films
 CHAPTER_SECONDS = 5.0
 FLASH_SECONDS = 0.6          # a shorter glimpse of the presenter looks like a mistake
 VOICE_LUFS, VOICE_PEAK, MAX_GAIN = -18.0, -2.0, 30.0
 TRACKS = {"presenter": 1, "cutaways": 2, "graphics": 3, "shade": 4, "text": 5, "text 2": 6, "text 3": 7, "text 4": 8,
-          "chapter shade": 9, "chapters": 10, "contact": 11, "logo": 12}
+          "chapter shade": 9, "chapters": 10, "contact shade": 11, "contact": 12, "logo": 13}
 SOUNDS = {"voice": 1, "cutaway sound": 2, "intro": 3, "effects": 4}
 CUT_WORDS = re.compile(r"[.?!]$")
 
@@ -181,6 +183,18 @@ class Placed:
         return part["start"] + round((moment - part.get("in", 0)) * self.fps)
 
 
+def shots(part: dict[str, Any], fps: float) -> list[dict[str, Any]]:
+    """The presenter's picture in pieces, one for each framing in the part's `frames`. Without `frames` it is one piece."""
+    marks = sorted(part.get("frames") or [], key=lambda f: f.get("at", part["in"]))
+    looks = [{"zoom": part.get("zoom", 1.0), "center": part.get("center", (0.5, 0.5)), "start": part["start"]}]
+    for mark in marks:
+        start = part["start"] + max(0, round((mark.get("at", part["in"]) - part["in"]) * fps))
+        look = {"zoom": mark.get("zoom", 1.0), "center": mark.get("center", (0.5, 0.5)), "start": start}
+        looks = [*(x for x in looks if x["start"] < start), look]
+    return [{**look, "end": end, "in": part["in"] + (look["start"] - part["start"]) / fps}
+            for look, end in zip(looks, [*(x["start"] for x in looks[1:]), part["end"]])]
+
+
 def load(path: str | Path) -> dict[str, Any]:
     file = Path(path).expanduser()
     if not file.is_file():
@@ -198,8 +212,11 @@ def _file(plan: dict[str, Any], path: str) -> Path:
     return found if found.is_absolute() else Path(plan["_folder"]) / found
 
 
-def lay_out(plan: dict[str, Any]) -> Placed:
-    """Work out every position and list every mistake at once."""
+def lay_out(plan: dict[str, Any], offline: list[str] | None = None) -> Placed:
+    """Work out every position and list every mistake at once.
+
+    Give a list as `offline` to look at a plan while its drive is away: missing files are added to it instead of refused.
+    """
     fps, media, errors, warnings = float(plan.get("fps", 30)), plan.get("media", {}), [], []
     for key in ("title", "project", "parts", "media"):
         if not plan.get(key):
@@ -212,7 +229,10 @@ def lay_out(plan: dict[str, Any]) -> Placed:
     for key, path in media.items():
         file = _file(plan, path)
         if not file.is_file():
-            errors.append(f"media {key}: file not found: {file}")
+            if offline is None:
+                errors.append(f"media {key}: file not found: {file}")
+            else:
+                offline.append(str(file))
         else:
             lengths[key] = 1e9 if is_image(file) else probe(file)["duration"]
     intro = plan.get("brand", {}).get("intro")
@@ -220,13 +240,18 @@ def lay_out(plan: dict[str, Any]) -> Placed:
     for part in plan["parts"]:
         part = dict(part)
         where = f"part {part.get('id')}"
+        if part.get("mic", "left") not in ("left", "right", "both"):
+            errors.append(f"{where}: mic must be left, right or both")
         if not part.get("id") or part["id"] in seen:
             errors.append(f"{where}: every part needs its own id")
         seen.add(part.get("id"))
         if part.get("intro"):
             if not intro or not _file(plan, intro["path"]).is_file():
-                errors.append(f"{where}: brand.intro has no file")
-                continue
+                if intro and offline is not None and intro.get("seconds"):
+                    offline.append(str(_file(plan, intro["path"])))
+                else:
+                    errors.append(f"{where}: brand.intro has no file")
+                    continue
             part.update({"in": float(intro.get("in", 0))})
             part["out"] = part["in"] + float(intro.get("seconds") or probe(_file(plan, intro["path"]))["duration"] - part["in"])
         elif part.get("clip") not in media:
@@ -259,6 +284,9 @@ def lay_out(plan: dict[str, Any]) -> Placed:
                 errors.append(f"{where}: overlaps the cover before it")
             last = end
             placed.covers.append({**cover, "in": source, "start": start, "end": end, "part": part["id"]})
+        for mark in part.get("frames", []):
+            if not part["in"] <= mark.get("at", part["in"]) < part["out"]:
+                errors.append(f"part {part['id']}: the framing at {mark['at']} is outside the part ({part['in']} to {part['out']})")
         if part.get("chapter"):
             placed.chapters.append({"title": part["chapter"], "start": part["start"], "end": min(part["start"] + round(CHAPTER_SECONDS * fps), clock)})
     placed.covers.sort(key=lambda c: c["start"])
@@ -285,6 +313,8 @@ def lay_out(plan: dict[str, Any]) -> Placed:
         start = placed.at(label["part"], label.get("at"))
         placed.labels.append({**label, "start": start, "end": min(start + round(label.get("seconds", 4) * fps), clock)})
     contact = plan.get("host", {}).get("from")
+    if plan.get("host", {}).get("mic", "left") not in mics.CHANNEL:
+        errors.append("host.mic must be left or right: the presenter's own microphone")
     if contact and contact not in known:
         errors.append(f"host.from: unknown part {contact!r}")
     if errors:
@@ -298,6 +328,8 @@ def lay_out(plan: dict[str, Any]) -> Placed:
         edges = [part["start"], *[x for span in busy for x in span], part["end"]]
         bare = max(b - a for a, b in zip(edges[::2], edges[1::2])) / fps
         flashes = [f"{a / fps:.1f}s" for a, b in zip(edges[::2], edges[1::2]) if 0 < b - a < FLASH_SECONDS * fps]
+        if part.get("mic") == "both":
+            warnings.append(f"part {part['id']} plays both microphones: right only when two hosts are seen talking to each other")
         if flashes:
             warnings.append(f"part {part['id']}: the presenter flashes up between cutaways at {', '.join(flashes)}; make the cutaways meet")
         if bare > 30 and not part.get("tour"):
@@ -365,16 +397,23 @@ def srt(rows: list[tuple[float, float, str]]) -> str:
 # ---------------------------------------------------------------- building it
 
 def shade(folder: Path, side: str, size: tuple[int, int]) -> Path:
-    """A black gradient that keeps text readable: from the bottom for chapters, from the right for lists."""
+    """A black gradient that keeps text readable: from the bottom for chapters, the right for lists, the top left corner for the contact."""
     image, *_ = need_pillow()
     out = folder / f"shade-{side}-{size[0]}x{size[1]}.png"
     if not out.exists():
-        ramp = image.linear_gradient("L")                 # black at the top, white at the bottom
-        if side == "right":
-            ramp = ramp.rotate(90)
-        ramp = ramp.point(lambda v: max(0, int((v - 90) * 1.5)) if side == "right" else max(0, int((v - 120) * 1.7)))
+        if side == "corner":
+            glow = image.radial_gradient("L").crop((128, 128, 256, 256))          # dark at its top left, and gone before its edges
+            rim = min(glow.getpixel((127, 0)), glow.getpixel((0, 127)))
+            glow = glow.point(lambda v: round(255 * min(1.0, 1.4 * max(0.0, 1 - v / rim) ** 1.3)))
+            ramp = image.new("L", size, 0)
+            ramp.paste(glow.resize((round(size[0] * 0.45), round(size[1] * 0.4))), (0, 0))
+        else:
+            ramp = image.linear_gradient("L")             # black at the top, white at the bottom
+            if side == "right":
+                ramp = ramp.rotate(90)
+            ramp = ramp.point(lambda v: max(0, int((v - 90) * 1.5)) if side == "right" else max(0, int((v - 120) * 1.7))).resize(size)
         picture = image.new("RGBA", size, (0, 0, 0, 0))
-        picture.putalpha(ramp.resize(size))
+        picture.putalpha(ramp)
         picture.save(out)
     return out
 
@@ -386,6 +425,17 @@ def voice_level(path: Path, start: float, stop: float, play: str) -> float:
     if heard["lufs"] <= -65:
         return 0.0
     return round(max(-30.0, min(VOICE_LUFS - heard["lufs"], VOICE_PEAK - heard["true_peak"] + 6, MAX_GAIN)), 1)      # 6 dB for a limiter
+
+
+def microphones(plan: dict[str, Any], placed: Placed) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """What every talking part plays: one microphone on both sides, the same one through the film, unless the plan says otherwise."""
+    talk = {p["id"]: p for p in placed.parts if not p.get("intro")}
+    found = {name: dict(mics.listen(_file(plan, plan["media"][p["clip"]]), p["in"], p["out"])) for name, p in talk.items()}
+    by_hand = {name: found.pop(name) for name, p in talk.items() if p.get("mic")}
+    notes = mics.settle(found, plan.get("host", {}).get("mic"))
+    for name, heard in by_hand.items():
+        found[name] = {**heard, "play": talk[name]["mic"], "why": "set by hand in the plan"}
+    return {name: found[name] for name in talk}, notes
 
 
 class Builder:
@@ -445,20 +495,20 @@ class Builder:
         """A subtitle file lands at the playhead, whatever frame is asked for, so the playhead goes to the start first."""
         clip = next((c for c in self.pool.ImportMedia([str(file)]) or []), None)
         lines: list[Any] = []
-        for _ in range(3 if clip else 0):                # the playhead can still be on its way after the titles, so look where they landed
+        for attempt in range(3 if clip else 0):                # the playhead can still be on its way after the titles, so look where they landed
             self.go_to(0)
             self.pool.AppendToTimeline([{"mediaPoolItem": clip}])
             lines = self.timeline.GetItemListInTrack("subtitle", 1) or []
             if in_step(lines, rows, self.origin, self.placed.fps):
                 break
-            if lines and _ < 2:
+            if lines and attempt < 2:
                 self.timeline.DeleteClips(lines, False)
                 time.sleep(1)
         else:
             self.warnings.append(f"the subtitles are missing or in the wrong place: {len(lines)} of {len(rows)} lines. The file is {file}")
         self.counts["S1"] = len(lines)
 
-    def title(self, preset: str, track: int, start: int, end: int, values: list[dict[str, Any]]):
+    def title(self, preset: str, track: int, start: int, end: int, values: list[dict[str, Any]], parts: dict[str, dict[str, Any]] | None = None):
         """Titles can only be inserted at the playhead, which would push everything aside. So: insert past the end, then move."""
         fps = round(self.placed.fps)
         self.go_to(self.placed.total + 60 * fps)
@@ -472,6 +522,10 @@ class Builder:
             return None
         for tool, inputs in zip(_texts(item), values):
             for key, value in inputs.items():
+                tool.SetInput(key, value)
+        for name, inputs in (parts or {}).items():       # the preset's own frame and lines
+            tool = item.GetFusionCompByIndex(1).FindTool(name)
+            for key, value in inputs.items() if tool else ():
                 tool.SetInput(key, value)
         self.counts[f"V{track}"] += 1
         return item
@@ -488,9 +542,9 @@ def build(plan: dict[str, Any], name: str | None = None) -> dict[str, Any]:
     fps, media = placed.fps, {k: _file(plan, v) for k, v in plan["media"].items()}
     brand = {k: _file(plan, v["path"] if isinstance(v, dict) else v) for k, v in plan.get("brand", {}).items()}
     effects = {k: _file(plan, v) for k, v in plan.get("effects", {}).items()}
-    bottom, right = shade(make.folder, "bottom", make.size), shade(make.folder, "right", make.size)
+    bottom, right, corner = (shade(make.folder, side, make.size) for side in ("bottom", "right", "corner"))
     used = [media[p["clip"]] for p in placed.parts if p.get("clip")] + [media[c["clip"]] for c in placed.covers]
-    make.bring_in([*used, *brand.values(), *effects.values(), bottom, right])
+    make.bring_in([*used, *brand.values(), *effects.values(), bottom, right, corner])
 
     from resolve_tools.build import framing, install_look
     info = {path: probe(path) for path in dict.fromkeys(used)}
@@ -504,7 +558,8 @@ def build(plan: dict[str, Any], name: str | None = None) -> dict[str, Any]:
         if path in looks and not (looks[path] and item.SetLUT(1, looks[path])):
             make.warnings.append(f"{path.name}: set its HDR conversion by hand")
 
-    routes = []
+    sound_of, notes = microphones(plan, placed)
+    make.warnings += notes
     for part in placed.parts:
         if part.get("intro"):
             make.put("video", TRACKS["graphics"], brand["intro"], part["start"], part["end"], part["in"])
@@ -516,18 +571,19 @@ def build(plan: dict[str, Any], name: str | None = None) -> dict[str, Any]:
                     make.warnings.append("the intro's sound is on the timeline but switched off, because logo films often have music in them")
             continue
         path = media[part["clip"]]
-        picture = make.put("video", TRACKS["presenter"], path, part["start"], part["end"], part["in"])
+        pictures = []
+        for shot_ in shots(part, fps):
+            picture = make.put("video", TRACKS["presenter"], path, shot_["start"], shot_["end"], shot_["in"])
+            if picture:
+                dress(picture, path, shot_)
+                pictures.append(picture)
         voice = make.put("audio", SOUNDS["voice"], path, part["start"], part["end"], part["in"])
-        if picture:
-            dress(picture, path, part)
         if voice:
-            found = mics.listen(path, part["in"], part["out"])
-            play = part.get("mic") or found["play"]
+            play = sound_of[part["id"]]["play"]
             mics.assign(voice, play)
             voice.SetProperty("AudioVolume", voice_level(path, part["in"], part["out"], play))
-            routes.append({"part": part["id"], "case": found["case"], "play": play, "why": found["why"]})
-        if picture and voice:
-            make.timeline.SetClipsLinked([picture, voice], True)
+        if pictures and voice:
+            make.timeline.SetClipsLinked([*pictures, voice], True)
     for cover in placed.covers:
         path = media[cover["clip"]]
         item = make.put("video", TRACKS["cutaways"], path, cover["start"], cover["end"], cover["in"])
@@ -543,7 +599,7 @@ def build(plan: dict[str, Any], name: str | None = None) -> dict[str, Any]:
         if under:
             under.SetProperty("Opacity", 75.0)
         make.title(CHAPTER_TITLE, TRACKS["chapters"], chapter["start"], chapter["end"],
-                   [{"StyledText": chapter["title"], "Font": "Open Sans", "Style": "Bold"}, {"StyledText": plan["project"], "Font": "Open Sans", "Style": "Light"}])
+                   [{"StyledText": chapter["title"], "Font": "Open Sans", "Style": "Bold"}, {"StyledText": plan["project"], "Font": "Open Sans", "Style": "Light"}], CHAPTER_LINE)
         if "chapter" in effects:
             sound = make.put("audio", SOUNDS["effects"], effects["chapter"], chapter["start"], chapter["start"] + round(probe(effects["chapter"])["duration"] * fps))
             if sound:
@@ -566,8 +622,11 @@ def build(plan: dict[str, Any], name: str | None = None) -> dict[str, Any]:
     host = plan.get("host", {})
     begin = placed.at(host["from"], None) if host.get("from") else 0
     if host.get("name"):
+        under = make.put("video", TRACKS["contact shade"], corner, begin, placed.total)
+        if under:
+            under.SetProperty("Opacity", 45.0)
         make.title(CONTACT_TITLE, TRACKS["contact"], begin, placed.total,
-                   [{"StyledText": "\n".join(x for x in (host["name"], host.get("contact")) if x)}, {"StyledText": ""}])
+                   [{"StyledText": "\n".join(x for x in (host["name"], host.get("contact")) if x), "Size": 0.0354}, {"StyledText": ""}], CONTACT_PLACE)
     if "logo" in brand:
         logo = make.put("video", TRACKS["logo"], brand["logo"], 0, placed.total)
         for key, value in plan["brand"]["logo"].items() if logo and isinstance(plan["brand"]["logo"], dict) else ():
@@ -578,7 +637,7 @@ def build(plan: dict[str, Any], name: str | None = None) -> dict[str, Any]:
     if rows:
         file.write_text(srt(rows), encoding="utf-8")
         make.subtitles(file, rows)
-    return {"project": project.GetName(), "timeline": make.timeline, "items": dict(make.counts), "microphones": routes, "warnings": make.warnings,
+    return {"project": project.GetName(), "timeline": make.timeline, "items": dict(make.counts), "microphones": sound_of, "warnings": make.warnings,
             "seconds": placed.total / fps, "subtitles": file if rows else None}
 
 
@@ -587,8 +646,10 @@ def verify(timeline, plan: dict[str, Any]) -> list[tuple[bool, str]]:
     placed, found = lay_out(plan), outline(timeline)
     count = {t["track"]: t["items"] for t in found["tracks"]}
     talk = [p for p in placed.parts if not p.get("intro")]
+    wanted = sum(len(shots(p, placed.fps)) for p in talk)
     results = [(abs(found["seconds"] - placed.total / placed.fps) < 0.2, f"length {found['seconds']} s, planned {placed.total / placed.fps:.1f} s"),
-               (count.get("V1") == count.get("A1") == len(talk), f"{count.get('V1')} presenter clips and {count.get('A1')} voice clips, planned {len(talk)}"),
+               (count.get("V1") == wanted and count.get("A1") == len(talk),
+                f"{count.get('V1')} presenter clips and {count.get('A1')} voice clips, planned {wanted} and {len(talk)}"),
                (count.get("V2", 0) == len(placed.covers), f"{count.get('V2', 0)} cutaways, planned {len(placed.covers)}"),
                ([c["title"] for c in found["chapters"]] == [c["title"] for c in placed.chapters], f"{len(found['chapters'])} chapter titles, planned {len(placed.chapters)}"),
                (all(c["project"] == plan["project"] for c in found["chapters"]), f"every chapter names {plan['project']!r}"),
@@ -596,12 +657,32 @@ def verify(timeline, plan: dict[str, Any]) -> list[tuple[bool, str]]:
     rows, lines = subtitles(plan, placed), timeline.GetItemListInTrack("subtitle", 1) or []
     if rows:
         results.append((in_step(lines, rows, timeline.GetStartFrame(), placed.fps), f"{len(lines)} subtitle lines, planned {len(rows)}, in step with the voice"))
+    sound_of, wrong = microphones(plan, placed)[0], []
     for part, item in zip(talk, timeline.GetItemListInTrack("audio", 1) or []):
-        play = part.get("mic") or mics.listen(_file(plan, plan["media"][part["clip"]]), part["in"], part["out"])["play"]
+        play = sound_of[part["id"]]["play"]
         want = [mics.CHANNEL[play]] * 2 if play in mics.CHANNEL else [1, 2]
         if mics.channels_of(item) != want:
-            results.append((False, f"part {part['id']} plays channels {mics.channels_of(item)}, wanted {want}"))
+            wrong.append((False, f"part {part['id']} is set to channels {mics.channels_of(item)}, wanted {want}"))
+    sides = Counter(s["play"] for s in sound_of.values())
+    results += wrong or [(True, "microphone settings: " + ", ".join(f"{n} parts on {'both sides as recorded' if side == 'both' else f'the {side} one for both ears'}" for side, n in sides.items())
+                          + ". A setting is not the sound: check an export with --sound")]
     for n in range(1, (timeline.GetTrackCount("audio") or 0) + 1):
         if "music" in timeline.GetTrackName("audio", n).lower() and timeline.GetItemListInTrack("audio", n):
             results.append((False, "there is music on the timeline; the user has to ask for it first"))
+    return results
+
+
+def listen_back(film: Path, plan: dict[str, Any]) -> list[tuple[bool, str]]:
+    """Compare the sound of an exported film with the plan: which microphone is really heard in every talking part."""
+    if not film.is_file():
+        raise EditError(f"No film at {film}")
+    placed, results = lay_out(plan), []
+    sound_of = microphones(plan, placed)[0]
+    for part in placed.parts:
+        want = sound_of.get(part["id"])
+        if want is None or want["case"] == "same":              # both sides carry one sound, so either is right
+            continue
+        heard = mics.played(film, part["start"] / placed.fps, _file(plan, plan["media"][part["clip"]]), part["in"], part["out"])
+        clock = f"{int(part['start'] / placed.fps) // 60}:{int(part['start'] / placed.fps) % 60:02d}"
+        results.append((heard["play"] == want["play"], f"{clock} part {part['id']}: {heard['why']}" + ("" if heard["play"] == want["play"] else f", wanted {want['play']}")))
     return results

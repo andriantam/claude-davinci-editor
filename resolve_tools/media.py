@@ -102,9 +102,12 @@ def loudness(path: str | Path, start: float = 0, seconds: float | None = None, f
     return {"lufs": read("I"), "true_peak": read("Peak"), "range": max(read("LRA"), 0.0)}
 
 
-def grab_frame(path: str | Path, at: float, out: Path, height: int = 480, look: str = "") -> Path:
-    """Save one frame as a JPEG. `look` is an optional filter applied after scaling, such as a LUT."""
-    seek = [] if is_image(path) else ["-ss", f"{max(at, 0):.3f}"]
+def grab_frame(path: str | Path, at: float, out: Path, height: int = 480, look: str = "", quick: bool = False) -> Path:
+    """Save one frame as a JPEG. `look` is an optional filter applied after scaling, such as a LUT.
+
+    `quick` reads with the video hardware where there is any: about twice as fast on 4K, for work on many frames.
+    """
+    seek = [] if is_image(path) else [*(["-hwaccel", "auto"] if quick else []), "-ss", f"{max(at, 0):.3f}"]
     chain = f"scale=-2:{height}" + (f",{look}" if look else "") + ",format=yuvj420p"
     ffmpeg("-v", "error", *seek, "-i", path, "-frames:v", "1", "-vf", chain, out)
     if not out.exists():

@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Film desk</title>
+<meta name="claude:search" content="Send Claude a video to study, or choose a footage folder on your Mac, say what you want, and get the finished video back on your phone. A simple remote for video editing: one form to start, a list of requests with their progress, questions to answer, and the videos to play and save. Clean white or black page with an orange-red video slot.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131313);--ink:light-dark(#161616,#f3f1ee);--soft:light-dark(#5f5f5f,#a9a6a1);--field:light-dark(#f1f1f0,#222);--line:light-dark(#dededc,#353535);--red:#ff5a3c;--on-red:#1f0a05;--good:light-dark(#1d7a3e,#7fce97)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,p{margin:0}h1{font-size:22px;font-weight:700;line-height:1.1}h2{font-size:26px;font-weight:700;line-height:1.15}h3{font-size:17px;font-weight:600}
+.page{max-width:1080px;margin:0 auto;padding:18px 18px 56px;display:grid;gap:22px}
+.soft{color:var(--soft)}.small{font-size:14px}.stack{display:grid;gap:10px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.push{margin-left:auto}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;border-radius:10px;background:var(--field);min-height:44px;padding:0 16px;cursor:pointer;font-weight:600}
+button:disabled{opacity:.45;cursor:default}button.main{background:var(--ink);color:var(--bg);min-height:54px;font-size:18px;width:100%}
+button.plain{background:none;padding:0 8px;color:var(--soft)}.back{justify-self:start;margin-left:-8px}
+input[type=text],input[type=url],textarea{width:100%;background:var(--field);border:1px solid transparent;border-radius:10px;padding:11px 13px;min-height:48px}
+textarea{display:block;min-height:104px;resize:vertical}input::placeholder,textarea::placeholder{color:var(--soft)}
+:focus-visible{outline:3px solid light-dark(#1463ff,#7fb0ff);outline-offset:2px}a{color:inherit}
+
+header{display:grid;gap:4px}
+#mac{display:flex;gap:9px;align-items:baseline;color:var(--soft);font-size:15px}#mac i{width:10px;height:10px;border-radius:50%;background:var(--line);flex:none}
+#mac.ready i{background:var(--good)}#mac.wrong i{background:var(--red)}
+.cols{display:grid;gap:34px;align-items:start}
+@media(min-width:860px){.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px}.page{padding-top:30px}}
+
+.slot{border-radius:16px;padding:18px;display:grid;gap:12px;background:var(--field)}
+.slot.video{background:var(--red);color:var(--on-red);min-height:210px;align-content:space-between}
+.slot.video button{background:var(--on-red);color:#fff}.slot.video button.plain{background:none;color:var(--on-red);text-decoration:underline;text-underline-offset:3px}
+.slot.video input{background:#fff;color:#161616}.slot.video input::placeholder{color:#666}
+.slot p{max-width:44ch}.slot video{width:100%;max-height:46vh;border-radius:8px;background:#000;display:block}
+.name{overflow-wrap:anywhere;font-weight:600}
+#setup .slot{max-width:640px;padding:22px;gap:16px}#setup label{font-weight:600}#setup input{background:var(--bg);border-color:var(--line);font-weight:400}#setup .name{max-width:none}#setup .name button{min-height:32px}#setup ol{margin:0;padding-left:22px;display:grid;gap:8px}
+.play{width:26px;height:50px}#slot-footage .row{flex-wrap:nowrap}#slot-footage button{flex:none}
+
+.jobs{display:grid;gap:0}.jobs button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;text-align:left;background:none;border-radius:0;border-top:1px solid var(--line);padding:14px 0;width:100%;font-weight:400;align-items:center}
+.jobs b{font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.jobs span.at{color:var(--soft);font-size:14px;grid-column:1}
+.state{font-size:14px;font-weight:600;white-space:nowrap;grid-row:1/3;grid-column:2}.state.you{background:var(--red);color:var(--on-red);border-radius:6px;padding:3px 9px}.state.done{color:var(--good)}
+.bar{height:6px;background:var(--field);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--red);transition:width .3s}
+.bar.on i{width:30%;animation:go 1.6s ease-in-out infinite alternate}@keyframes go{to{transform:translateX(233%)}}
+@media(prefers-reduced-motion:reduce){.bar.on i{animation:none;width:100%;opacity:.6}}
+
+#job{max-width:680px;width:100%;margin:0 auto;gap:22px}
+.film video{width:100%;max-height:72vh;border-radius:12px;background:#000;display:block}
+.said{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px}
+.shots{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity}.shots img{height:170px;border-radius:8px;flex:none;scroll-snap-align:start;display:block}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}details summary::after{content:"";width:8px;height:8px;border:solid;border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 0 0 10px}details[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+.log{display:grid;gap:8px;font-size:15px;overflow-wrap:anywhere}.log .say{font-weight:600}.log .do{color:var(--soft)}.log .you{background:var(--field);border-radius:8px;padding:8px 11px}
+.warn{background:var(--red);color:var(--on-red);border-radius:12px;padding:14px 16px;display:grid;gap:8px}.warn button{background:var(--on-red);color:#fff;justify-self:start}
+code{background:var(--field);border-radius:5px;padding:2px 6px;overflow-wrap:anywhere}.warn code{background:#ffffff8c}
+
+dialog{border:0;border-radius:16px;padding:0;background:var(--bg);color:var(--ink);width:min(560px,100vw - 24px);max-height:84dvh}dialog::backdrop{background:#000a}
+dialog>div{padding:18px;display:grid;gap:14px;max-height:84dvh;grid-template-rows:auto minmax(0,1fr) auto}
+.list{overflow:auto;display:grid;align-content:start;min-height:180px}.list button{background:none;border-radius:0;border-top:1px solid var(--line);text-align:left;padding:12px 2px;display:grid;font-weight:600;overflow-wrap:anywhere}
+.list button{grid-template-columns:minmax(0,1fr) auto;gap:0 12px}.list button span{font-weight:400}.list h3{font-size:14px;color:var(--soft);padding:14px 0 6px}.list h3:first-child{padding-top:0}
+</style>
+</head>
+<body>
+<div class="page" id="home">
+  <header><h1>Film desk</h1><div id="mac" aria-live="polite"><i></i><span>Looking for your Mac</span></div></header>
+  <div id="setup" class="stack" hidden></div>
+  <div class="cols">
+    <form id="form" class="stack" hidden>
+      <section class="slot video" id="slot-video"></section>
+      <section class="slot" id="slot-footage"></section>
+      <label class="stack" for="text"><h3>What should Claude do?</h3><textarea id="text" placeholder="Make a 30 second reel like this for our new project"></textarea></label>
+      <button class="main" id="go" disabled>Start</button>
+      <div id="note" role="status"></div>
+    </form>
+    <section class="stack" id="list" hidden><h3>Your videos</h3><div id="jobs" class="jobs"></div><div id="others" class="stack"></div></section>
+  </div>
+</div>
+<div class="page" id="job" hidden></div>
+<footer class="page small soft" id="foot" hidden></footer>
+<dialog id="folders" aria-label="Choose a footage folder"></dialog>
+<input type="file" id="file" accept="video/*" hidden>
+<script type="module">
+const $ = id => document.getElementById(id);
+const h = (tag, set = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(set)) k.startsWith("on") ? e.addEventListener(k.slice(2), v) : k === "class" ? e.className = v : /^(aria-|for$)/.test(k) ? e.setAttribute(k, v) : e[k] = v; e.append(...kids.flat().filter(x => x != null && x !== false)); return e; };
+const store = { get: k => { try { return JSON.parse(localStorage.getItem("desk-" + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("desk-" + k, JSON.stringify(v)); } catch {} } };
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
+const wait = ms => new Promise(r => setTimeout(r, ms)), plain = t => String(t ?? "").replace(/\x1b\[[0-9;]*m/g, "").replace(/^ERROR:\s*/m, "").trim();
+const human = t => plain(t).replace(/\*\*(.+?)\*\*/g, "$1").replace(/^#+\s*/gm, "").replace(/`([^`\n]+)`/g, "$1");
+const clock = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const when = t => { const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : d.toLocaleDateString([], { day: "numeric", month: "short" }); };
+const why = e => ({ consent_required: "Not sent. Claude asks once whether this page may write to Claude for you: allow it, then press again.", claude_unavailable: "Not sent: no Claude Code chat is listening on your Mac.", forbidden: "Only the owner of this page can send requests.", rate_limited: "Too many tries at once. Wait a minute and try again.", thread_limit: "This page holds too many requests. Delete an old one first.", reply_limit: "This request holds too many messages. Start a new one.", unavailable: "Claude cannot be reached from here right now. Try again.", upstream_error: "Claude cannot be reached right now. Try again.", too_large: "This video is too big to send.", quota_or_state: "The storage for videos is full. Delete an older request to make room.", quota_exceeded: "The storage is full. Delete an older request to make room.", })[e?.code] || plain(e?.message) || "Something went wrong. Try again.";
+
+const S = { jobs: new Map(), runs: new Map(), link: {}, loaded: false, video: null, linkUrl: "", footage: null, from: null, pasting: false, sending: false, reach: null };
+let db = null, assets = null, saver = null, talk = null;
+
+// ------------------------------------------------------------ reaching Claude: a message from this page wakes the Claude Code chat that listens on the Mac
+const LISTEN = "Listen to Film desk";
+async function reach() {
+  if (!talk) return; const was = S.reach; S.reach = await talk.canSendToClaude().catch(() => "off");
+  if (was !== S.reach) { mac(); setup(); ready(); draw(); }
+}
+async function tell(target, text) {                              // call it from a press of a button only
+  if (!talk) throw { code: "unavailable" };
+  try { return await talk.sendToClaude(typeof target === "string" ? { threadId: target, text } : { anchor: await talk.anchorFor(target), text }); }
+  finally { reach(); }
+}
+const program = () => S.link.computer?.path, unset = () => S.loaded && (!program() || S.changing);
+function mac() {
+  const c = S.link.computer, box = $("mac"), say = (cls, text) => { box.className = cls; box.lastElementChild.textContent = text; };
+  if (!db) return say("", S.off ? "Sign in to Claude to use Film desk" : "Looking for your Mac");
+  if (!S.loaded) return say("", "Looking for your Mac");
+  if (S.reach === "no_session") return say("wrong", c ? `${c.name}: no Claude Code chat is listening` : "No Claude Code chat is listening yet");
+  if (S.reach !== "available") return say(S.reach || S.mute ? "wrong" : "", S.reach || S.mute ? "Claude cannot be reached from this view" : "Looking for your Mac");
+  say(c ? "ready" : "", c ? `${c.name}, folder ${c.folder}: ready` : "Claude Code is listening");
+}
+function gate() {
+  const need = unset(); if (S.loaded) store.set("connected", !!program());
+  $("form").hidden = need || !(S.loaded || S.off || store.get("connected")); $("list").hidden = (need && !S.jobs.size) || !(S.loaded || S.off || S.late || store.get("connected"));
+  $("foot").hidden = need || !program() || !!location.hash.startsWith("#job-");
+  if (!$("foot").hidden && $("foot").dataset.p !== program()) { $("foot").dataset.p = program(); $("foot").replaceChildren(h("p", { class: "name" }, "Program folder on your Mac: " + program(), " ", h("button", { class: "plain", onclick: () => { S.changing = true; setup(); scrollTo(0, 0); $("program").focus(); } }, "Change"))); }
+}
+const wakeHelp = () => h("div", { class: "slot" }, h("h3", {}, "Start listening on your Mac"), h("p", {}, "In the Claude app on your Mac, open a Claude Code chat for claude-video-editor and say:"), h("p", {}, h("code", { style: "background:var(--bg)" }, LISTEN)), h("p", { class: "small soft" }, "Keep the Claude app open and the Mac awake. Nothing is installed."));
+let card = null;
+function setup() {                                               // the program folder is set once, before anything can be sent
+  gate(); const box = $("setup"), asked = S.link.setup, waiting = !!asked?.id && S.link.checked?.id !== asked.id && !S.retry, bad = asked?.id && S.link.checked?.id === asked.id && S.link.checked.error;
+  const mode = !S.loaded ? "" : S.changing && asked?.id && S.link.checked?.id === asked.id && !bad && S.asked === asked.id ? "changed" : unset() ? waiting ? "waiting" : "folder" : S.reach === "no_session" ? "deaf" : "", key = JSON.stringify([mode, bad, !!S.changing, S.reach === "no_session"]);
+  if (mode === "changed") { S.changing = false; return setup(); }
+  if (card === key) return; card = key; box.hidden = !mode; box.replaceChildren();
+  if (mode === "folder") box.append(...[S.reach === "no_session" && wakeHelp(), folderCard(bad)].filter(Boolean));
+  else if (mode === "waiting") box.append(h("div", { class: "slot", role: "status" }, h("h2", {}, "Claude is checking the folder"), h("p", { class: "name" }, asked.path), h("div", { class: "bar on" }, h("i")), h("p", { class: "small soft" }, "It also lists the footage on your drives, so this can take a minute or two."), h("button", { class: "plain back", onclick: () => { S.retry = true; setup(); } }, "Set it again")));
+  else if (mode === "deaf") box.append(wakeHelp());
+}
+function folderCard(bad) {
+  const input = h("input", { id: "program", type: "text", spellcheck: false, autocapitalize: "off", autocomplete: "off", value: S.link.setup?.path || program() || "", placeholder: "/Users/you/Developer/claude-video-editor", oninput: () => note.textContent = "" });
+  const go = h("button", { class: "main" }, "Use this folder"), note = h("p", { id: "setup-note", role: "status" }, bad || "");
+  return h("form", { class: "slot", onsubmit: async e => {
+    e.preventDefault(); let p = input.value.trim().replace(/^(['"])(.*)\1$/, "$2").replace(/(.)\/+$/, "$1");
+    if (!/^(\/|~\/)[^\n]{2,}$/.test(p)) return note.textContent = "Give the whole path, starting with / or ~.";
+    go.disabled = true; note.textContent = "Sending. If Claude asks whether this page may write to it for you, allow it.";
+    try { const id = newId(); await tell(go, `Set up Film desk (check ${id}).\nProgram folder: ${p}\nCheck that this is the claude-video-editor project on this Mac, then tell the page.`); await db.doc("link/setup").set({ id, path: p }); S.asked = id; S.retry = false; S.link.setup = { id, path: p }; setup(); }
+    catch (err) { note.textContent = why(err); go.disabled = false; }
+  } }, h("h2", {}, S.changing ? "Change the program folder" : "Set the program folder"), h("p", {}, "Film desk works through the claude-video-editor project on your Mac. Say where it is. Nothing can be sent before this is set."),
+    h("div", { class: "stack" }, h("label", { for: "program" }, "Program folder"), input), note, go, S.changing ? h("button", { type: "button", class: "plain", onclick: () => { S.changing = false; setup(); } }, "Cancel") : null);
+}
+
+// ------------------------------------------------------------ the form
+function draft() { store.set("draft", { text: $("text").value, link: S.linkUrl, footage: S.footage, from: S.from, video: S.video?.parts ? { name: S.video.name, parts: S.video.parts } : null }); ready(); }
+const goodLink = () => /^https:\/\/[^\s<>"'`\\]+\.[^\s<>"'`\\]+$/.test(S.linkUrl.trim());
+function ready() {
+  const learn = S.video || goodLink() || S.from, any = learn || S.footage;
+  $("go").disabled = !db || !any || S.sending || !!(S.video && !S.video.parts) || S.reach !== "available";
+  $("go").textContent = S.sending ? "Sending" : S.video && !S.video.parts && !S.video.trouble ? "Getting the video ready" : learn && S.footage ? "Make a video like this" : S.footage ? "Edit this footage" : learn ? "Study this video" : "Start";
+}
+function drawVideo() {
+  const box = $("slot-video"), clear = () => { dropVideo(); S.from = null; S.linkUrl = ""; S.pasting = false; drawVideo(); draft(); };
+  if (S.video) box.replaceChildren(h("video", { src: (S.video.url || "/_blob/" + S.video.parts[0]) + "#t=0.1", controls: true, playsInline: true, muted: true, preload: "metadata" }), h("div", { class: "row" }, h("span", { class: "name" }, S.video.name), h("button", { type: "button", class: "plain push", onclick: clear }, "Remove")), h("div", { id: "sending", class: "stack", "aria-live": "polite" }));
+  else if (S.from) box.replaceChildren(h("h2", {}, "Like the one you sent"), h("p", { class: "name" }, S.jobs.get(S.from)?.video?.name || S.jobs.get(S.from)?.link || "An earlier video"), h("button", { type: "button", class: "plain", onclick: clear }, "Remove"));
+  else if (S.pasting) { const input = h("input", { id: "link", type: "url", value: S.linkUrl, placeholder: "https://", inputMode: "url", "aria-label": "Link to the video", oninput: e => { S.linkUrl = e.target.value; draft(); }, onkeydown: e => { if (e.key === "Enter") e.preventDefault(); } });
+    box.replaceChildren(h("h2", {}, "Paste the link"), h("div", { class: "stack" }, input, h("p", { class: "small" }, "Instagram, TikTok or YouTube. Private posts need the video itself.")), h("button", { type: "button", class: "plain", onclick: clear }, "Choose a video instead")); }
+  else { const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg"); mark.setAttribute("viewBox", "11 0 24 46"); mark.setAttribute("class", "play"); mark.setAttribute("aria-hidden", "true"); mark.innerHTML = '<rect x="11" y="1" width="24" height="44" rx="5" fill="#1f0a05"/><path d="M19 15l11 8-11 8z" fill="#ff5a3c"/>';
+    box.replaceChildren(mark, h("div", {}, h("h2", {}, "A video to learn from"), h("p", {}, "Claude studies how it is made.")), h("div", { class: "row" }, h("button", { type: "button", onclick: () => $("file").click() }, "Choose a video"), h("button", { type: "button", class: "plain", onclick: () => { S.pasting = true; drawVideo(); $("link").focus(); } }, "Paste a link"))); }
+}
+function dropVideo() { const v = S.video; if (!v) return; S.video = null; v.gone = true; if (v.url) URL.revokeObjectURL(v.url); for (const a of v.parts || []) assets?.delete(a).catch(() => {}); }
+$("file").onchange = async e => {                                // sent while the rest is being written, so Start is instant
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return; dropVideo(); const v = S.video = { name: file.name.slice(0, 120), url: URL.createObjectURL(file) }, sent = [];
+  S.from = null; S.linkUrl = ""; S.pasting = false; drawVideo(); draft();
+  const show = (text, part) => { const box = $("sending"); if (S.video !== v || !box) return; box.replaceChildren(h("p", {}, text), part == null ? "" : h("div", { class: "bar" }, h("i"))); const i = box.querySelector("i"); if (i) i.style.cssText = `width:${Math.round(part * 100)}%;background:var(--on-red)`; };
+  try {
+    if (!assets) throw new Error("Open this page in Claude, signed in, to send a video.");
+    const { blobs } = await convert(file, show);
+    for (const [i, blob] of blobs.entries()) { if (v.gone) throw 0; show("Sending the video", i / blobs.length); sent.push((await assets.upload(blob, { type: "video/mp4" })).id); }
+    if (v.gone) throw 0; v.parts = sent; show("Ready to send"); draft();
+  } catch (err) { for (const a of sent) assets.delete(a).catch(() => {}); if (!v.gone) { v.trouble = true; show(why(err)); ready(); } }
+};
+function drawFootage() {
+  $("slot-footage").replaceChildren(...S.footage ? [h("div", { class: "row" }, h("div", {}, h("h3", {}, "My footage"), h("p", { class: "name" }, S.footage.name)), h("button", { type: "button", class: "plain push", onclick: () => { S.footage = null; drawFootage(); draft(); } }, "Remove"))]
+    : [h("div", { class: "row" }, h("div", {}, h("h3", {}, "My footage"), h("p", { class: "soft small" }, S.link.computer ? `On ${S.link.computer.name}` : "A folder on your Mac")), h("button", { type: "button", class: "push", onclick: () => browse(), style: "background:var(--bg)" }, "Choose a folder"))]);
+}
+$("text").oninput = draft;
+
+// the Mac listed its folders with videos, so they open at once; anything newer can be said in words
+function browse(drive = null, at = ".") {
+  const box = $("folders"), F = S.link.footage || {}, tell = n => `${n} ${n === 1 ? "video" : "videos"}`;
+  const choose = f => { S.footage = f; box.close(); drawFootage(); draft(); }, row = (name, about, onclick, off) => h("button", { type: "button", disabled: !!off, onclick }, h("span", { style: "font-weight:600" }, name), h("span", { class: "soft small" }, about));
+  const full = p => p === "." ? drive.path : drive.path + "/" + p, base = p => p.split("/").pop(), up = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : ".";
+  const list = h("div", { class: "list" }), fill = q => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) { const hits = (F.drives || []).flatMap(d => Object.entries(d.folders).filter(([p]) => p !== "." && words.every(w => (d.name + "/" + p).toLowerCase().includes(w))).map(([p, n]) => [d, p, n])).sort((a, b) => a[1].length - b[1].length).slice(0, 60);
+      return list.replaceChildren(...hits.map(([d, p, n]) => row(p.split("/").join(" / "), tell(n), () => browse(d, p))), h("button", { type: "button", onclick: () => choose({ name: q.trim(), said: true }) }, h("span", { style: "font-weight:600" }, `Let Claude find “${q.trim()}”`))); }
+    if (!drive) return list.replaceChildren(...[F.known?.length && h("h3", {}, "Used before"), ...(F.known || []).map(k => row(k.name, k.here ? tell(k.videos) : "Drive not connected", () => choose({ name: k.name, path: k.path }), !k.here)), F.drives?.length && h("h3", {}, "On your Mac"), ...(F.drives || []).map(d => row(d.name, tell(d.folders["."]), () => browse(d)))].filter(Boolean), F.drives?.length || F.known?.length ? "" : h("p", { class: "soft" }, "Claude has not listed your footage yet. Say above where it is."));
+    list.replaceChildren(...Object.entries(drive.folders).filter(([p]) => p !== "." && up(p) === at).map(([p, n]) => row(base(p), tell(n), () => browse(drive, p))), drive.whole || at !== "." ? "" : h("p", { class: "soft small" }, "This drive is large, so some folders are not listed. Type a name to let Claude find it."));
+  };
+  const input = h("input", { type: "text", placeholder: "Find a folder, or say where it is", "aria-label": "Find a folder", oninput: e => fill(e.target.value), onkeydown: e => { if (e.key === "Enter") e.preventDefault(); } }); fill("");
+  box.replaceChildren(h("div", {}, h("div", { class: "stack" }, h("h3", { class: "name" }, !drive ? "Choose your footage" : at === "." ? drive.name : base(at)), drive ? "" : input), list,
+    h("div", { class: "row" }, drive ? h("button", { type: "button", class: "main", onclick: () => choose({ name: at === "." ? drive.name : base(at), path: full(at) }) }, `Use this folder, ${tell(drive.folders[at])}`) : "", drive ? h("button", { type: "button", onclick: () => at === "." ? browse() : browse(drive, up(at)) }, "Back") : "", h("button", { type: "button", onclick: () => box.close() }, "Cancel"))));
+  if (!box.open) box.showModal();
+}
+
+// ------------------------------------------------------------ sending a video: anything but a small MP4 is converted on the phone first
+const SMALL = 24e6, PART = 16e6, PARTS = 16;
+async function convert(file, tell) {
+  if (file.type === "video/mp4" && file.size <= SMALL) return { blobs: [file] };
+  tell("Preparing the video", 0);
+  const M = await import("https://cdn.jsdelivr.net/npm/mediabunny@1.66.6/dist/bundles/mediabunny.min.mjs");
+  const open = () => new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
+  const seconds = await open().computeDuration(), asIs = file.size <= SMALL;
+  const rate = Math.min(5e6, Math.max(1.6e6, PART * 8 / seconds - 160e3)), count = asIs ? 1 : Math.ceil(seconds * (rate + 160e3) / 8 / PART), blobs = [];
+  if (count > PARTS) throw new Error("This video is too long to send from here. Send the part that matters, or paste a link.");
+  for (let i = 0; i < count; i++) {
+    const input = open(), output = new M.Output({ format: new M.Mp4OutputFormat(), target: new M.BufferTarget() }), track = await input.getPrimaryVideoTrack();
+    if (!track) throw new Error("This file has no picture.");
+    const small = 720, wide = track.displayWidth >= track.displayHeight, big = Math.min(track.displayWidth, track.displayHeight) > small;
+    const job = await M.Conversion.init({ input, output, ...(count > 1 ? { trim: { start: seconds * i / count, end: seconds * (i + 1) / count } } : {}), ...(asIs ? {} : { video: { codec: "avc", bitrate: Math.round(rate), forceTranscode: true, ...(big ? wide ? { height: small } : { width: small } : {}) } }) });
+    if (!job.isValid || job.discardedTracks?.some(d => d.track === track || d.track?.type === "video")) throw new Error("This browser cannot shrink this video. Send one under 24 MB, or paste a link.");
+    job.onProgress = p => tell("Preparing the video", (i + p) / count);
+    await job.execute(); blobs.push(new Blob([output.target.buffer], { type: "video/mp4" }));
+  }
+  return { blobs, seconds };
+}
+const words = (id, j) => [`Film desk request ${id}, message 1.`, "What to do: " + (j.text || (j.footage ? "Make a video from this footage." : "Study this video and tell me how it is made.")),
+  j.video ? `Video to learn from: ${j.video.name}, stored in the page as ${j.video.parts.join(", ")}` : null, j.link ? "Video to learn from: " + j.link : null, j.from ? `Video to learn from: the one in request ${j.from}, already studied` : null,
+  j.footage ? "Footage: " + (j.footage.path || `find the folder I call “${j.footage.name}”`) : null, "Program folder: " + program()].filter(Boolean).join("\n");
+$("form").onsubmit = async e => {
+  e.preventDefault(); if ($("go").disabled) return;
+  S.sending = true; ready(); const id = newId(), note = $("note"); note.replaceChildren(h("p", { class: "small soft" }, "If Claude asks whether this page may write to it for you, allow it."));
+  const job = { at: Date.now(), n: 1, text: $("text").value.trim().slice(0, 2500), link: goodLink() ? S.linkUrl.trim() : null, footage: S.footage, from: S.from, video: S.video ? { name: S.video.name, parts: S.video.parts } : null };
+  try {
+    job.thread = (await tell($("go"), words(id, job))).threadId;
+    if (S.video?.url) URL.revokeObjectURL(S.video.url);
+    S.video = S.footage = S.from = null; S.linkUrl = ""; S.pasting = false; $("text").value = ""; note.replaceChildren(); drawVideo(); drawFootage(); draft();
+    S.jobs.set(id, job); location.hash = "job-" + id; await db.doc("jobs/" + id).set(job);
+  } catch (err) { note.replaceChildren(h("p", { class: "warn" }, why(err))); }
+  S.sending = false; ready();
+};
+
+// ------------------------------------------------------------ the list and one request
+const titleOf = j => j.text || (j.footage ? `Edit ${j.footage.name}` : j.video ? `Study ${j.video.name}` : `Study ${j.link || "a video"}`);
+function stateOf(id) {
+  const j = S.jobs.get(id) || {}, r = S.runs.get(id);
+  if (j.follow && r && (r.heard || 0) < (j.n || 1)) return ["Asked", "Getting the latest", "on"];
+  if (!r || (r.heard || 0) < (j.n || 1)) return S.reach === "no_session" ? ["Waiting", "Waiting for your Mac", ""] : ["Sent", r ? "Your message is on its way" : "Sent to your Mac", "on"];
+  if (j.follow) return { asks: ["Your turn", "It is waiting for you in its own chat", "you"], done: ["Done", "It has finished", "done"] }[r.state] || ["Working", r.doing || "Claude is working", "on"];
+  return { asks: ["Your turn", "Claude is waiting for you", "you"], done: ["Done", r.results?.length ? "Your video is ready" : "Claude has finished", "done"], failed: ["Your turn", "This did not work", "you"] }[r.state] || ["Working", r.doing || "Claude is working", "on"];
+}
+function drawOthers() {                                           // chats that were not started from this page
+  const show = program() && S.reach === "available"; if ($("others").dataset.on === String(!!show)) return; $("others").dataset.on = !!show; if (!show) return $("others").replaceChildren();
+  const note = h("p", { class: "small soft", role: "status" }), b = h("button", { style: "justify-self:start", onclick: async () => {
+    b.disabled = true; try { const got = await tell(S.link.check?.thread || b, "Film desk check.\nShow the other chats on this Mac that are working on a video, with their latest."); note.textContent = "Asked. They show up above in a minute or two."; if (got.threadId) await db.doc("link/check").set({ thread: got.threadId }); }
+    catch (e) { note.textContent = why(e); } b.disabled = false; } }, "Show other videos in progress");
+  $("others").replaceChildren(b, note);
+}
+function drawJobs() {
+  drawOthers();
+  const rows = [...S.jobs].sort((a, b) => b[1].at - a[1].at);
+  $("jobs").replaceChildren(...rows.length ? rows.map(([id, j]) => { const [word, , cls] = stateOf(id); return h("button", { onclick: () => location.hash = "job-" + id }, h("b", {}, titleOf(j)), h("span", { class: "at" }, when(j.at)), h("span", { class: "state " + cls }, word)); }) : [h("p", { class: "soft" }, S.loaded ? "What you send shows up here, with its progress and the finished video." : "Loading")]);
+}
+const kept = {};                                                 // parts of the open request, so a playing video or a half-typed answer is never redrawn
+const part = (name, key, make) => { const k = JSON.stringify(key); if (kept[name]?.k !== k) { const e = make(); kept[name] = { k, e }; } return kept[name].e; };
+async function reply(id, text) {
+  const j = S.jobs.get(id), n = (j.n || 1) + 1, body = `Film desk request ${id}, message ${n}.\n${text.slice(0, 3000)}`;
+  const got = await tell(j.thread || $("job"), body), next = { ...j, n, thread: got.threadId || j.thread }; S.jobs.set(id, next); draw(); await db.doc("jobs/" + id).set(next);
+}
+async function save(r, button) {
+  button.disabled = true; const was = button.textContent; button.textContent = "Getting it";
+  try { const blob = await (await fetch("/_blob/" + r.asset)).blob(); await saver.save({ filename: (r.name || "video").replace(/\.[^.]+$/, "") + ".mp4", data: blob }); button.textContent = "Saved"; }
+  catch (e) { button.textContent = e?.code === "declined" ? was : "Could not save it here"; }
+  button.disabled = false;
+}
+function drawJob(id) {
+  const j = S.jobs.get(id), box = $("job");
+  if (S.shown !== id) { for (const k in kept) delete kept[k]; S.shown = id; box.replaceChildren(); }
+  if (!j) return box.replaceChildren(h("a", { href: "#home" }, "Back"), h("p", {}, S.loaded ? "This request was deleted." : "Loading"));
+  const r = S.runs.get(id) || {}, [, line, cls] = stateOf(id), films = r.results || [], last = films.at(-1), idle = ["asks", "done", "failed"].includes(r.state) && (r.heard || 0) >= (j.n || 1);
+  const film = f => h("div", { class: "film stack" }, h("video", { src: "/_blob/" + f.asset + "#t=0.1", controls: true, playsInline: true, preload: "metadata" }), h("div", { class: "row" }, h("div", {}, h("p", { class: "name" }, f.note || f.name), h("p", { class: "soft small" }, clock(f.seconds))), saver ? h("button", { class: "push", onclick: e => save(f, e.target) }, "Save video") : null));
+  const pieces = [
+    part("top", [j.at], () => h("div", { class: "stack" }, h("button", { class: "plain back", onclick: () => location.hash = "home" }, "Back"), h("p", { class: "soft name" }, titleOf(j)))),
+    part("state", [line, cls], () => h("div", { class: "stack", role: "status" }, h("h2", {}, line), cls === "on" ? h("div", { class: "bar on" }, h("i")) : null)),
+    r.trouble ? part("trouble", [r.trouble], () => h("p", { class: "warn" }, String(r.trouble))) : null,
+    cls !== "done" && S.reach === "no_session" ? part("deaf", [], wakeHelp) : null,
+    !S.runs.has(id) && Date.now() - j.at > 18e4 && S.reach === "available" ? part("again", [], () => { const b = h("button", { onclick: async () => { b.disabled = true; try { await tell(j.thread || b, words(id, j)); b.textContent = "Sent again"; } catch (e) { b.disabled = false; b.textContent = why(e); } } }, "Not picked up yet. Send it again"); return b; }) : null,
+    last ? part("film", [last.asset], () => film(last)) : null,
+    r.said ? part("said", [r.said], () => h("p", { class: "said" }, human(r.said))) : null,
+    j.follow && r.t && (r.heard || 0) >= (j.n || 1) ? part("latest", [r.t], () => { const b = h("button", { onclick: async () => { b.disabled = true; try { await reply(id, "Show the latest from this chat."); } catch (e) { b.disabled = false; note.textContent = why(e); } } }, "Get the latest"), note = h("p", { class: "small", role: "status" }); return h("div", { class: "stack" }, h("div", { class: "row" }, b, h("span", { class: "soft small" }, "As of " + when(r.t))), note); }) : null,
+    idle && !j.follow ? part("answer", [id], () => { const t = h("textarea", { id: "answer", "aria-label": "Your answer", value: store.get("answer-" + id) || "", oninput: e => store.set("answer-" + id, e.target.value) }); return h("form", { class: "stack", onsubmit: async e => { e.preventDefault(); const text = t.value.trim(); if (!text) return; const b = e.target.querySelector("button"); b.disabled = true; try { await reply(id, text); t.value = ""; store.set("answer-" + id, ""); } catch (err) { b.after(h("p", { class: "warn" }, why(err))); } b.disabled = false; } }, h("label", { for: "answer" }, h("h3", {}, "Answer, or ask for a change")), t, h("button", { class: "main" }, "Send")); }) : null,
+    !j.footage && !j.follow && r.state === "done" ? part("like", [id], () => h("button", { onclick: () => { dropVideo(); S.from = id; S.linkUrl = ""; drawVideo(); draft(); location.hash = "home"; scrollTo(0, 0); } }, "Make one like it")) : null,
+    r.pictures?.length ? part("shots", r.pictures, () => h("div", { class: "shots", tabIndex: 0, "aria-label": "Pictures from the work" }, [...r.pictures].reverse().map(p => h("img", { src: "/_blob/" + p, alt: "What Claude made or looked at", loading: "lazy" })))) : null,
+    r.log?.length ? (() => { const d = part("log", [id], () => h("details", {}, h("summary", {}, "Everything Claude did"), h("div", { class: "log" }))); const key = JSON.stringify(r.log); if (d.dataset.k !== key) { d.dataset.k = key; d.lastElementChild.replaceChildren(...r.log.map(e => h("p", { class: e.kind }, human(e.text)))); } return d; })() : null,
+    films.length > 1 ? part("older", films.map(f => f.asset), () => h("details", {}, h("summary", {}, "Earlier versions"), h("div", { class: "stack" }, films.slice(0, -1).reverse().map(film)))) : null,
+    part("foot", [cls === "on", last?.full], () => h("div", { class: "stack" }, last?.full ? h("p", { class: "soft small name" }, "Full quality on your Mac: " + last.full) : null, h("div", { class: "row" }, cls === "on" || j.follow ? h("a", { href: "https://claude.ai/code" }, j.follow ? "Open it in Claude Code" : "Follow or stop it in Claude Code") : null, remover(id)))) ];
+  const want = pieces.filter(Boolean); want.forEach((e, i) => { if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); }); while (box.children.length > want.length) box.lastElementChild.remove();
+}
+function remover(id) {
+  const b = h("button", { class: "plain push", onclick: async () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Delete it here? Files on your Mac stay"; return; }
+    b.disabled = true; const j = S.jobs.get(id), r = S.runs.get(id) || {};
+    try {
+      await db.doc("jobs/" + id).delete(); await db.doc("runs/" + id).delete();
+      if (j?.thread) await talk?.delete(j.thread).catch(() => {});
+      for (const a of [...(j?.video?.parts || []), ...(r.pictures || []), ...(r.results || []).map(x => x.asset)]) await assets?.delete(a).catch(() => {});
+      location.hash = "home";
+    } catch (e) { b.disabled = false; b.textContent = why(e); }
+  } }, "Delete"); return b;
+}
+function draw() {
+  const id = /^#job-([a-z0-9]{6,40})$/.exec(location.hash)?.[1]; $("home").hidden = !!id; $("job").hidden = !id;
+  gate(); if (id) drawJob(id); else { S.shown = null; $("job").replaceChildren(); drawJobs(); }
+}
+addEventListener("hashchange", () => { draw(); scrollTo(0, 0); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) reach(); });
+
+// ------------------------------------------------------------ starting
+function listen() {
+  const got = new Set(), late = setTimeout(() => { if (!S.loaded) { S.late = true; gate(); $("jobs").replaceChildren(h("p", { class: "soft" }, "Your requests cannot be reached right now. This page keeps trying.")); } }, 10000);
+  const all = name => { got.add(name); if (got.size === 3 && !S.loaded) { S.loaded = true; clearTimeout(late); mac(); setup(); ready(); draw(); } };
+  for (const name of ["jobs", "runs"]) db.collection(name).onSnapshot(q => { S[name] = new Map(q.docs.map(d => [d.id, d.data()])); if (!q.metadata.fromCache) all(name); draw(); }, () => { $("setup").hidden = false; card = "lost"; $("setup").replaceChildren(h("p", { class: "warn" }, "Lost the connection to your requests. Close this page and open it again.")); });
+  db.collection("link").onSnapshot(q => { S.link = Object.fromEntries(q.docs.map(d => [d.id, d.data()])); if (!q.metadata.fromCache) all("link"); mac(); setup(); if (S.named !== S.link.computer?.name) { S.named = S.link.computer?.name; drawFootage(); } }, () => {});
+}
+const old = store.get("draft") || {}; $("text").value = old.text || ""; S.linkUrl = old.link || ""; S.pasting = !!old.link; S.footage = old.footage || null; S.from = old.from || null; S.video = old.video?.parts?.length ? old.video : null;
+drawVideo(); drawFootage(); ready(); draw(); mac(); gate();
+const use = name => Promise.resolve(self.claude?.use?.(name)).catch(() => null);
+use("downloads").then(x => { saver = x; draw(); });
+use("assets").then(x => { assets = x || null; ready(); });
+use("comments").then(x => { talk = x; if (!x) { S.mute = true; return mac(); } reach(); setInterval(() => { if (!document.hidden) reach(); }, 20000); });
+use("db").then(x => { db = x; if (!x) { S.off = true; mac(); gate(); $("jobs").replaceChildren(h("p", { class: "soft" }, "Open this page in Claude, signed in, to send videos.")); return; } listen(); mac(); ready(); });
+</script>
+</body>
+</html>

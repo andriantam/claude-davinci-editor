@@ -41,12 +41,13 @@ its cutaways or titles.
 | `project` | Second line of every chapter title |
 | `resolve_project` | The Resolve project that must be open. Default: `project` |
 | `host.from` | The part where the contact block appears; it stays to the end |
+| `host.mic` | The side of the presenter's own microphone, `left` or `right`. Every part plays it on both sides. Without it, the clear takes decide for the doubtful ones |
 | `brand.logo` | Path, plus any Resolve transform values. From the first frame to the last |
 | `brand.intro` | The logo film: `path`, `in`, `seconds`, `gain_db`. Its sound is placed switched off, because it usually has music; `"sound": true` keeps it on |
 | `grade` | Optional light grade for the shoot's HDR clips: `exposure` -1 to 1, `contrast` 0.7 to 1.3, `saturation` 0 to 1.5. Stock in another format is left alone |
 | `media` | A short key for every file used |
 | `words`, `fixes` | Transcripts for subtitles, as `[[word, start, end], ...]` or `{"words": [...]}`, and misheard words with their correction. A correction may replace several words |
-| `parts[]` | In film order. `id`, `clip`, `in`, `out`. Optional: `chapter`, `covers`, `zoom`, `center`, `mic` (`left`, `right` or `both`, to overrule the detector), `tour` (a long take that needs no cutaways) |
+| `parts[]` | In film order. `id`, `clip`, `in`, `out`. Optional: `chapter`, `covers`, `zoom`, `center`, `mic` (`left` or `right` for a part with another speaker; `both` only when two hosts are seen talking to each other), `tour` (a long take that needs no cutaways), `frames` (framings that change during the part: `[{"at": 56.4, "zoom": 1.25, "center": [0.6, 0.46]}]`, with `at` in the clip's seconds, best under a cutaway) |
 | `parts[].intro` | Plays `brand.intro` here instead of a clip |
 | `covers[]` | A cutaway: `clip`, `at` (moment in the presenter's clip), `seconds`, `in` (start in the cutaway). `sound`: `true` or a volume in dB to hear it. It may run on into the next part. Let neighbouring cutaways meet: less than 0.6 s of the presenter between two looks like a mistake |
 | `lists[]` | Lines that build up on the right. Each item appears at `part` and `at`; all leave when part `to` ends. Up to 3 items |

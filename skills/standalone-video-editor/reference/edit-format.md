@@ -54,7 +54,7 @@ clock as its transcript. Trimming a scene never shifts its text or cutaways off 
 | `styles.<name>` | `font` (file name without ending, or a path; `face` picks one inside a .ttc), `size`, `y`, `x` (0 to 1), `color`, `tracking`, `shadow` (0 to 1), `reveal`, `count` |
 | `text[]` | `scene`, `from`, `to`, `to_scene` (hold into a later scene); then `style` + `text`, or `lines[]` for several styles in one title |
 | text line | any style key to override it, and `times`: one time per word, `null` for "find it in the speech". With `to_scene`, a time after the first scene's `out` is read on the later scene's own clip |
-| `cutaway_ideas` | Written by `edit new --script`: clips whose names fit a scene. Ignored when rendering |
+| `cutaway_ideas` | Written by `edit new --script`: clips that fit a scene, with the seconds to use (`in`, `to`) and `why` when the shoot is tagged. Ignored when rendering |
 | `end_card` | `clip`, `in`, `seconds`, `dim`, `center`, `lines[]` |
 | `audio` | `music` (`path`, `in`, `gain_db`, `duck`, `fade_out`), `voiceover` (`path`, `at` in finished-video seconds, `gain_db`), `sfx[]` (`path`, `scene` or `"end"`, `at`, `gain_db`, `seconds`), `clean_voice`, `loudness`, `true_peak` |
 

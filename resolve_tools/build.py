@@ -83,14 +83,17 @@ def lanes(spans: list[tuple[int, int]]) -> list[int]:
 
 
 def framing(info: dict[str, Any], size: tuple[int, int], zoom: float, center) -> dict[str, float]:
-    """Resolve's zoom and pan for the same crop the renderer makes. Resolve first fits the clip inside the frame."""
+    """Resolve's zoom and pan for the same crop the renderer makes, counted from the whole clip fitted inside the frame.
+
+    Scaling 2 is "fit". Without it a project set to fill the frame has already cropped the clip, and the zoom would crop it again.
+    """
     fit = min(size[0] / info["width"], size[1] / info["height"])
     fill = max(size[0] / info["width"], size[1] / info["height"])
     scale = fill * max(zoom, 1.0)
     width, height = info["width"] * scale, info["height"] * scale
     limit = lambda value, over: max(-over / 2, min(value, over / 2))  # noqa: E731
     factor = round(scale / fit, 4)
-    return {"ZoomX": factor, "ZoomY": factor, "Pan": round(limit((0.5 - center[0]) * width, width - size[0]), 2),
+    return {"Scaling": 2, "ZoomX": factor, "ZoomY": factor, "Pan": round(limit((0.5 - center[0]) * width, width - size[0]), 2),
             "Tilt": round(limit((center[1] - 0.5) * height, height - size[1]), 2)}
 
 

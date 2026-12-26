@@ -49,9 +49,12 @@ Read-only is the default. Before any write:
 3. **Do not run scripts from unknown sources** in Resolve's Scripts menu or Console. Keep Resolve's automatic scripted actions on "Allow safe".
 4. **Do not** call the deprecated Database APIs. Use the ProjectLibrary APIs (Resolve 21.2 changelog).
 5. **No music until the user asks for it.** Leave the music track empty, also when the reference timeline has one.
-6. **Two microphones on one track:** before placing a talking clip, run `resolve-editor footage mics CLIP --from S --to S`. When only one
-   person speaks, set the timeline clip's audio so their channel plays on left and right (`mics.assign`). When a second person is clearly
-   heard on the other channel, leave the clip as recorded. Change the timeline clip, never the media pool clip.
+6. **Two microphones on one track:** before placing a talking clip, run `resolve-editor footage mics CLIP --from S --to S`. Set the
+   timeline clip's audio so the presenter's channel plays on left and right (`mics.assign`), also when someone else is heard on the other
+   channel. Keep both channels only when two hosts are seen on screen talking to each other. Change the timeline clip, never the media pool clip.
+   Reading the setting back proves nothing: Resolve 21.2.1 plays and exports both microphones until the clip is switched off and on
+   again, which `mics.assign` does. Check the sound (`mics.played` on an export, or the user's ears) before saying it worked.
+   Exporting saves the project, and exporting a range leaves in and out marks on the timeline: say so, and clear the marks.
 7. After each write, re-run `resolve-editor inspect --timeline "<name>"` and compare the new `track_counts` and item names with the template. Report any difference. Do not claim success without this check.
 
 ## 5. Template workflow (follow a reference project)
@@ -97,3 +100,8 @@ with `resolve-editor edit build`, which is the only command here that writes to 
 For interactive agent control of Resolve, the open-source `samuelgursky/davinci-resolve-mcp`
 (MIT) is the most mature option. It is not installed. See `docs/RESEARCH.md` for the review and
 the risks, including its offline server that edits project files without Resolve open.
+
+## Maps
+
+When a film needs a map, directions, or a drive from one place to another, use the `draw-map` skill
+(`skills/draw-map/SKILL.md`). It makes a finished clip from real roads. Place it like any other clip.

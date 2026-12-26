@@ -22,3 +22,6 @@ venv/
 
 # A channel's measured format is the output of studying its films. Each person makes their own, in .cache/formats/.
 skills/youtube-longform-editor/reference/format.md
+
+# The daily viral study: every video studied (studied.json, studied.md), and each study's notes. Never committed.
+.cache/viral/

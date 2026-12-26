@@ -26,6 +26,20 @@ film in that format from new footage. The result is an editable Resolve timeline
 5. **One language per timeline.** With two hosts, make one timeline each. Do not mix their takes.
 6. **Measured formats stay in the cache.** A studied channel's format and names are the user's own output. Write them to `.cache/formats/`, and keep them out of the repository and its commits.
 
+## The user may be following in the app
+
+For a request that came from the Film desk page, follow the film-desk skill too: every draft and finished video has to go back to the page, or the user never sees it.
+The timeline editor (`app/studio.html`) shows a film's sources, plan and live progress. When the film already exists in it:
+
+1. **Start with `resolve-editor desk brief FILM`.** It lists the reference, footage, script and sound the user supplied,
+   their open notes, and what they changed themselves.
+2. **The user's changes are already in the plan file.** Edit that file. Never generate it again from an older script,
+   such as a `make_plan.py`, without carrying those changes over. The version before each of their saves is in `history/`.
+3. **Music on the list is not a request for music.** Use it only when the brief says the user asked for it.
+4. **Say what you are doing**, at each real step: `resolve-editor desk say FILM "Shortening the hook" --part hook`, with
+   `--picture FILE` when there is something to see. Commands show their own progress.
+5. **Close notes** when dealt with: `resolve-editor desk done FILM ID --answer "cut 4 s"`.
+
 ## Part 1: study a finished film
 
 Study three films or more before calling anything "the format". What all of them share is the format;
@@ -85,13 +99,22 @@ project name left over from the film it was copied from. Report these, and never
    only where a cutaway will cover the join. A transcript can hide a false start: a word that seems to last
    several seconds usually means the sentence was begun twice. Transcribe that stretch again on its own.
 5. **Look at the sheets** to find cutaways for each sentence. A clip fits when it shows the thing being said.
-6. **Check facts** (price, size, units, distances, tenure) against the brochure or listing. When takes or
+6. **Reframe open gate footage.** A clip that is taller than 16:9 (3:2, 4:3) has spare picture above and below, and a
+   centred crop wastes it. Put the presenter's eyes on the upper third line and their body on a side third, away from lists and
+   labels, with the hair inside the frame. On tours, measure the face every couple of seconds and give each stretch its own
+   framing (`frames` in the plan), changed under a cutaway. For cutaways keep whole towers, sofas and beds in, and put rooflines
+   and horizons on a third. Compare a finished frame with the camera's: a full-width crop must show the full width.
+7. **Check facts** (price, size, units, distances, tenure) against the brochure or listing. When takes or
    sources disagree, tell the user instead of choosing quietly.
 
 ### Two microphones on one track
 
-Some videographers record two microphones into one stereo file, one left and one right. Left alone, a
-single speaker is heard in one ear.
+Some videographers record two microphones into one stereo file, one left and one right. The rule:
+
+- **One microphone, played on both sides.** This is the default for every talking clip.
+- **Both microphones only when two hosts are seen on screen talking to each other.** Look at frames of the
+  stretch before choosing it. A clear second voice is not enough: the other host is often on a break or
+  rehearsing with their microphone still on, and their chatter must stay out of the film.
 
 ```bash
 resolve-editor footage mics CLIP.MP4 --from 12 --to 31
@@ -99,19 +122,39 @@ resolve-editor footage mics CLIP.MP4 --from 12 --to 31
 
 | Case | What it means | What to do |
 |---|---|---|
-| `same` | Both sides carry one sound | Nothing |
+| `same` | Both sides carry one sound | Play one of them on left and right |
 | `one-side` | Only one side has a voice | Play that side on left and right |
 | `two-mics` | One person speaks; the other mic only picks them up faintly | Play their mic on left and right |
-| `two-voices` | A second person speaks clearly on the other side | **Leave it.** Switching would silence them |
+| `two-voices` | A second person speaks clearly on the other side | Play the presenter's mic on left and right. Look at the picture: only if both hosts are on screen in conversation, keep both |
 
 - **Judge the stretch that is used, not the whole file.** A take often has the crew or the other host
   talking before "action", which says nothing about the part in the film.
-- `two-voices` inside a stretch meant for one presenter is a warning about the take: someone is talking
-  over it. Transcribe the other side to hear what they say. If it belongs in the film, leave both. If it is
-  chatter off camera (the other host rehearsing, the crew), trim, choose another take, or set `"mic"` on the
-  part, and tell the user which parts were set by hand.
+- **A presenter keeps the same side for the whole shoot.** Test it by comparing takes: run `footage mics` on
+  several clips of the same presenter, and transcribe both sides of a doubtful one. If their voice is always
+  on the left, it is on the left in the doubtful clip too. Then put it in the plan as `host.mic`, which makes
+  every part play that side.
+- **Microphones can change hands after a break.** If a run of takes, usually late in the day, all lead on the other side, look at a frame
+  of each: when the presenter is on screen there, set `"mic"` on those parts. `host.mic` alone would play the other host.
+- **Loudest is not the same as presenting.** Someone off camera can be louder than the presenter. Sound cannot show who
+  is on screen, so the build prints a note for every take that disagrees with the rest. Look at a frame of it.
+- Setting `"mic": "both"` on a part is the only way to keep both. Tell the user which parts have it.
+- The presenter's own microphone can still pick up a loud person standing close by. Changing sides does not cure that:
+  trim, choose another take, or tell the user where it is heard.
 - In Resolve this is Clip Attributes > Audio. The build sets it on the **timeline clip**, so the media pool
-  clip and the file stay as recorded.
+  clip and the file stay as recorded. For a presenter on the left it should read: Format Stereo, Left =
+  Embedded Channel 1, Right = Embedded Channel 1.
+- **Do not trust the setting; check the sound.** When a script sets the microphone, Resolve 21.2.1 stores `[1, 1]`
+  and shows it in Clip Attributes, but goes on playing and exporting both microphones. Its audio engine reads the
+  setting only after the clip is switched off and on, or the timeline is left and opened again. `mics.assign` does
+  the first; never call `SetSourceAudioChannelMapping` by itself. `youtube verify` can only say what is stored, so
+  before telling the user that the other person is gone, export the sound with their permission and run:
+
+```bash
+resolve-editor youtube verify PLAN --sound EXPORT.wav
+```
+
+  It compares the export with both microphones of every clip and names the parts that play the wrong one. Without
+  an export, ask the user to listen at a moment where only the other person talks, and give the time.
 
 ## Part 3: build the film
 
@@ -140,3 +183,8 @@ resolve-editor footage mics CLIP.MP4 --from 12 --to 31
 - [ ] No cutaway shows another project as if it were this one.
 - [ ] Each cutaway fits the sentence under it; none covers a chapter's first two seconds with an unrelated picture.
 - [ ] No music. No black gaps. No offline media.
+
+## Maps
+
+When a film needs a map, directions, or a drive from one place to another, use the `draw-map` skill
+(`skills/draw-map/SKILL.md`). It makes a finished clip from real roads. Place it like any other clip.

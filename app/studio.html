@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Film desk timeline</title>
+<meta name="claude:search" content="A desktop app for editing video together with Claude. Supply reference videos, footage, scripts and sound, review the film's plan on a timeline with pictures and transcript, trim and swap cutaways, leave notes, and follow a Claude chat live: its messages, thinking, steps, pictures and reference video. Dark grey edit-suite look with a red playhead. Also called an edit plan reviewer, rough-cut viewer or video timeline.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..700&display=swap">
+<style>
+/* An edit suite is neutral grey in both themes, so the colour of the pictures can be judged. */
+:root{color-scheme:dark;--bg:#1d1d1d;--panel:#282828;--well:#141414;--line:#3d3d3d;--ink:#f1efeb;--soft:#b3b0aa;--red:#ff5a3c;--talk:#d9cfbd;--cut:#7fc0dc;--text:#e9a0b4;--good:#9bcf8f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Archivo,"Helvetica Neue",Arial,sans-serif;display:flex;flex-direction:column}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}h2{font-size:19px;font-weight:600}h3{font-size:15px;font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:#3a3a3a;border:0;border-radius:6px;padding:0 13px;min-height:34px;cursor:pointer}
+button:hover:not(:disabled){background:#494949}button:disabled{opacity:.42;cursor:default}
+button.main{background:var(--red);color:#1a0b07;font-weight:600}button.main:hover:not(:disabled){background:#ff7359}
+button.quiet{background:none;color:var(--soft)}button.quiet:hover:not(:disabled){color:var(--ink);background:#333}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+input[type=text],input[type=number],select,textarea{background:var(--well);border:1px solid var(--line);border-radius:6px;padding:6px 9px;min-height:34px;width:100%}
+textarea{resize:vertical;min-height:68px;display:block}input[type=range]{width:100%;accent-color:var(--red)}
+.soft{color:var(--soft)}.small{font-size:13px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.push{margin-left:auto}.num{font-variant-numeric:tabular-nums}
+.cut-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+header{display:flex;gap:10px 14px;align-items:center;padding:9px 16px;background:var(--panel);flex-wrap:wrap}
+header select{width:auto;max-width:260px;font-weight:600}
+nav{display:flex;gap:2px}nav button{background:none;color:var(--soft);position:relative}nav button[aria-current=true]{color:var(--ink);background:#3a3a3a}
+#busy{display:flex;gap:9px;align-items:center;color:var(--soft);font-size:13px;max-width:360px}
+.lamp{width:9px;height:9px;border-radius:50%;background:#666;flex:none}.lamp.on{background:var(--red);animation:blink 1.4s infinite}
+@keyframes blink{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.lamp.on{animation:none}}
+#bar{padding:8px 16px;background:#4a2119;display:flex;gap:12px;align-items:center;flex-wrap:wrap}#bar.calm{background:#333}
+#bar ul{margin:0;padding-left:18px}
+
+main{flex:1;min-height:0;overflow:auto}
+/* plan */
+#plan{height:100%;display:grid;grid-template:minmax(0,1fr) auto/minmax(210px,270px) minmax(0,1fr) minmax(270px,330px)}
+#parts{overflow:auto;border-right:1px solid var(--line)}
+.part{display:grid;grid-template-columns:52px minmax(0,1fr);gap:2px 10px;width:100%;text-align:left;border-radius:0;background:none;padding:9px 14px;align-content:start}
+.part[aria-current=true]{background:#3a3a3a}.part b{font-weight:600}.part p{grid-column:2;color:var(--soft);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.part .n{color:var(--red)}.fresh{box-shadow:inset 3px 0 var(--red)}
+#stage{display:flex;flex-direction:column;min-height:0;background:var(--well)}
+#mon{flex:1;min-height:180px;display:grid;place-items:center;overflow:hidden;padding:12px;container-type:size}
+.screen{position:relative;overflow:hidden;background:#000;aspect-ratio:var(--shape,16/9);width:min(100cqw,calc(100cqh*var(--ratio,1.7778)))}
+.screen img,.screen video{position:absolute;max-width:none}.screen video{inset:0;width:100%;height:100%}
+.blank{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:12px;color:var(--soft);background:repeating-linear-gradient(135deg,#232323 0 14px,#272727 14px 28px)}
+.cap{position:absolute;left:6%;right:6%;bottom:6%;text-align:center;font-size:clamp(14px,2.4cqw,24px);font-weight:600;text-shadow:0 1px 5px #000,0 0 2px #000;pointer-events:none}
+.tag{position:absolute;left:8px;top:8px;background:#000a;padding:2px 8px;border-radius:4px;font-size:13px}
+#transport{display:flex;gap:8px;align-items:center;padding:8px 14px;background:var(--panel);flex-wrap:wrap}
+#inspect{overflow:auto;border-left:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:14px}
+#inspect section{display:grid;gap:8px}#inspect section+section{border-top:1px solid var(--line);padding-top:14px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px}label{display:grid;gap:3px;font-size:13px;color:var(--soft)}label input,label select,label textarea{color:var(--ink);font-size:15px}
+.words{line-height:1.75;max-height:190px;overflow:auto;background:var(--well);border-radius:6px;padding:8px 10px}
+.words button{all:unset;cursor:pointer;color:#7b7873;padding:1px 2px;border-radius:3px}.words button.in{color:var(--ink)}.words button.under{border-bottom:2px solid var(--cut)}.words button[aria-pressed=true]{background:var(--red);color:#1a0b07}.words button:focus-visible{outline:2px solid var(--red)}
+.seg{display:flex;gap:2px}.seg button{flex:1;padding:0 6px}.seg button[aria-pressed=true]{background:var(--ink);color:#1d1d1d}
+.framer{position:relative;cursor:crosshair;background:#000;overflow:hidden;border-radius:4px;touch-action:none}.framer img{display:block;width:100%;opacity:.45}.framer i{position:absolute;border:2px solid var(--red);pointer-events:none}
+.note{background:#333;border-radius:6px;padding:8px 10px;display:grid;gap:4px}.note.done{opacity:.6}
+
+/* timeline */
+#time{grid-column:1/-1;border-top:1px solid var(--line);background:var(--panel)}
+#tools{display:flex;gap:12px;align-items:center;padding:6px 14px;font-size:13px;flex-wrap:wrap}#tools input{width:150px}
+#tools i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+#roll{overflow-x:auto;overflow-y:hidden;background:var(--well)}
+#film{position:relative;height:172px}
+#film>*{position:absolute}
+.tick{top:0;height:22px;border-left:1px solid #444;padding-left:4px;font-size:13px;color:var(--soft);pointer-events:none}
+.blk{all:unset;box-sizing:border-box;position:absolute;border-radius:3px;overflow:hidden;cursor:pointer;color:#17140f;font-size:13px;line-height:18px;white-space:nowrap;padding:0 5px;background-size:cover;background-position:center}
+.blk:focus-visible{outline:2px solid #fff}.blk[aria-current=true]{box-shadow:0 0 0 2px var(--red)}
+.blk.chap{top:24px;height:20px;background:none;color:var(--ink);font-weight:600;padding:0;overflow:visible}
+.blk.cov{top:48px;height:54px;background-color:var(--cut)}.blk.cov span{position:absolute;inset:auto 0 0;padding:0 5px;background:var(--cut)}
+.blk.talk{top:106px;height:34px;background:var(--talk);line-height:34px}.blk.talk.logo{background:#8c8880}
+.blk.txt{top:145px;height:20px;background:var(--text);line-height:20px}
+.blk.off::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(135deg,#0000 0 5px,#0003 5px 7px);pointer-events:none}
+.grip{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize}
+#head{top:0;bottom:0;width:2px;background:var(--red);pointer-events:none;z-index:3}
+
+/* sources */
+.sheet{max-width:1240px;margin:0 auto;padding:22px 20px 48px;display:grid;gap:26px}
+.lane{display:grid;grid-template-columns:210px minmax(0,1fr);gap:8px 26px;border-top:1px solid var(--line);padding-top:16px}
+.lane p{margin-top:4px}.items{display:grid;gap:10px;align-content:start}
+.item{background:var(--panel);border-radius:8px;padding:11px 13px;display:grid;gap:8px}.item .path{overflow-wrap:anywhere}
+.shots{display:flex;gap:6px;overflow-x:auto}.shots button{all:unset;cursor:zoom-in;flex:none}.shots button:focus-visible{outline:2px solid var(--red)}.shots img{height:92px;display:block;border-radius:4px}
+.switch{display:flex;gap:9px;align-items:center;font-size:15px;color:var(--ink)}.switch input{width:20px;height:20px;accent-color:var(--red)}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;max-height:180px;overflow:auto;background:var(--well);padding:8px 10px;border-radius:6px}
+
+/* live */
+#live{height:100%;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1.6fr) minmax(280px,1fr)}
+#now{grid-column:1/-1;padding:16px 20px;display:grid;gap:8px}#now h2{overflow-wrap:anywhere}
+.meter{height:8px;background:#3a3a3a;border-radius:4px;overflow:hidden}.meter i{display:block;height:100%;background:var(--red)}
+#seen{background:var(--well);display:flex;flex-direction:column;min-height:0;padding:14px;gap:10px}#seen .view{flex:1;min-height:200px;display:grid;place-items:center;position:relative;overflow:hidden}#seen img,#seen video{max-width:100%;max-height:100%;position:absolute;inset:0;margin:auto}
+#now .row select{width:auto;max-width:min(340px,60vw)}
+#feed{overflow:auto;padding:0 18px 18px;border-left:1px solid var(--line);overflow-anchor:none}
+.sift{position:sticky;top:0;background:var(--bg);padding:8px 0;display:flex;gap:4px 16px;flex-wrap:wrap;border-bottom:1px solid var(--line);z-index:2}.sift .switch{font-size:13px}.sift .switch input{width:17px;height:17px}
+.strip{display:flex;gap:8px;overflow-x:auto;padding:3px;flex:none}.strip button{padding:0;width:96px;height:72px;flex:none;position:relative;overflow:hidden;background:#2b2b2b center/cover;font-size:13px}.strip button[aria-pressed=true]{box-shadow:0 0 0 2px var(--red)}.strip span{position:absolute;inset:auto 0 0;background:#000b;padding:1px 6px;text-align:left}
+.ev{padding:9px 0;border-bottom:1px solid #333;display:grid;grid-template-columns:52px minmax(0,1fr);gap:0 10px;overflow-wrap:anywhere}.ev time{color:var(--soft);font-size:13px;padding-top:2px}
+.ev.say p{font-size:17px;font-weight:600}.ev.you p{color:var(--talk)}.ev.bad p{color:#ff9b87}.ev.line p{color:var(--soft);font-size:13px}
+.ev.talk .body{font-size:15px;white-space:pre-wrap}.ev.talk .body code{background:#333;border-radius:3px;padding:0 4px;font-size:.92em}.ev.think .body{color:var(--soft);white-space:pre-wrap}.ev .who{font-size:13px;color:var(--soft);display:block}.ev.you .body{color:var(--talk);white-space:pre-wrap}
+.ev details{grid-column:2}.ev summary{cursor:pointer;color:var(--soft)}.ev.bad summary{color:#ff9b87}.ev summary:focus-visible{outline:2px solid var(--red)}.ev details pre{margin-top:6px;font:13px/1.45 ui-monospace,Menlo,monospace}.ev .shots{grid-column:2;margin-top:6px}.ev .shots button{margin:0}
+.ev>button{margin-top:6px;justify-self:start;grid-column:2}
+
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:18px;width:min(760px,94vw);max-height:86vh}dialog::backdrop{background:#000a}
+dialog>form,dialog>div{display:grid;gap:12px}
+.list{height:min(46vh,380px);overflow:auto;background:var(--well);border-radius:6px;padding:4px}.list button{display:flex;width:100%;gap:10px;background:none;text-align:left;align-items:center}.list button[aria-pressed=true]{background:#4a4a4a}.list .dir{font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;max-height:52vh;overflow:auto}.grid button{padding:0 0 6px;overflow:hidden;font-size:13px;display:grid;gap:4px;text-align:left}.grid span{padding:0 8px}.grid .pic{aspect-ratio:16/9;background:#1a1a1a center/cover}
+#big{width:auto;max-width:96vw}#big img{max-width:100%;max-height:78vh;display:block}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#1d1d1d;padding:10px 16px;border-radius:8px;max-width:min(620px,92vw);z-index:20;white-space:pre-line}
+.empty{padding:40px 24px;max-width:560px;margin:auto;display:grid;gap:14px;justify-items:start}
+
+@media(max-width:940px){
+ #plan{display:flex;flex-direction:column;height:auto}#mon{min-height:0;height:auto;flex:none;container-type:inline-size}.screen{width:min(100%,560px)}
+ #stage{order:0}#time{order:1}#inspect{order:2;border:0;overflow:visible}#parts{order:3;border:0;overflow:visible}
+ #live{display:block}#seen .view{height:300px;flex:none}#feed{border:0;overflow:visible}
+ .lane{grid-template-columns:minmax(0,1fr)}
+ button{min-height:40px}nav button{padding:0 10px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 hidden>Film desk</h1>
+  <select id="pick" aria-label="Film"></select>
+  <button id="new-film" class="quiet">New film</button>
+  <nav aria-label="Views"><button data-tab="sources">Sources</button><button data-tab="plan">Plan</button><button data-tab="live">Live</button></nav>
+  <div id="busy" aria-live="polite"><span class="lamp"></span><span class="cut-name"></span></div>
+  <div class="row push">
+    <button id="undo" class="quiet" title="Command+Z">Undo</button><button id="redo" class="quiet" title="Shift+Command+Z">Redo</button>
+    <button id="save" class="main" disabled title="Command+S">Save changes</button><button id="hand">Copy request for Claude</button>
+  </div>
+</header>
+<div id="bar" hidden></div>
+<main>
+  <div id="sources" hidden></div>
+  <div id="plan" hidden>
+    <div id="parts" aria-label="Parts"></div>
+    <div id="stage">
+      <div id="mon"><div class="screen"><img id="still" alt="" hidden><div class="blank" id="blank"></div><video id="reel" playsinline hidden></video><span class="tag" id="tag" hidden></span><div class="cap" id="cap"></div></div></div>
+      <div id="transport"><button id="play" class="main">Play</button><button id="back" aria-label="Previous part">Previous</button><button id="next" aria-label="Next part">Next</button><span id="clock" class="num"></span><span id="how" class="soft small push"></span></div>
+    </div>
+    <div id="inspect"></div>
+    <div id="time">
+      <div id="tools"><span><i style="background:var(--cut)"></i>Cutaways</span><span><i style="background:var(--talk)"></i>Presenter</span><span><i style="background:var(--text)"></i>Text on screen</span>
+        <button id="frames" class="quiet push">Take pictures</button><label class="row" for="zoom">Zoom <input id="zoom" type="range" min="0" max="100" value="0"></label></div>
+      <div id="roll"><div id="film"></div></div>
+    </div>
+  </div>
+  <div id="live" hidden><div id="now"></div><div id="seen"></div><div id="feed"></div></div>
+  <div id="empty" class="empty" hidden></div>
+</main>
+<dialog id="ask"></dialog><dialog id="big"></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const h = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith("aria-") && v != null) { e.setAttribute(k, v); continue; }
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else if (k === "style") e.style.cssText = v;
+    else if (k in e && k !== "list") e[k] = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.flat(Infinity).filter(x => x != null && x !== false));
+  return e;
+};
+const clock = s => { s = Math.max(0, s || 0); return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`; };
+const fine = s => `${clock(s)}.${Math.floor((Math.max(0, s) % 1) * 10)}`;
+const r2 = x => Math.round(x * 100) / 100;
+const base = p => String(p).split("/").pop();
+const clean = t => /^EFBIG/.test(t) ? "That file is too big to show here. Open it in another app." : String(t || "").replace(/^ERROR: /gm, "").trim();
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem("desk." + k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem("desk." + k, JSON.stringify(v)); } catch {} } };
+
+const S = { chats: [], chat: null, talk: null, pin: null, show: { say: true, think: true, do: true }, opened: new Set(), films: [], film: null, view: null, changes: [], undone: [], tab: "plan", part: null, n: null, word: null, t: 0, playing: false, zoom: 0,
+  events: [], logged: 0, fresh: new Map(), clip: null, shown: null, everything: false, jobs: new Map(), typed: {} };
+let D = null, sample = false;                                    // the desktop API; a sample film is shown without it
+
+// ------------------------------------------------------------ talking to the project
+function run(args, { input = null, job = null } = {}) {
+  return new Promise((ok, no) => {
+    const p = D.childProcess.spawn(S.python, ["-m", "resolve_tools", ...args], { cwd: S.root });
+    let out = "", err = "", over = false;
+    const end = (f, v) => { if (!over) { over = true; if (job) S.jobs.delete(job); f(v); } };
+    if (job) S.jobs.set(job, p);
+    p.stdout.on("data", x => out += x); p.stderr.on("data", x => err += x);
+    p.on("error", e => end(no, e));
+    p.on("close", code => code === 0 ? end(ok, out) : end(no, new Error(clean(err) || clean(out) || "It was stopped.")));
+    (input == null ? Promise.resolve() : p.stdin.write(input)).then(() => p.stdin.end()).catch(() => {});
+  });
+}
+const desk = async (args, input) => JSON.parse(await run(["desk", ...args], { input }));
+let hush;
+function toast(text, ms = 4200) { $("toast").textContent = clean(text); $("toast").hidden = false; clearTimeout(hush); hush = setTimeout(() => $("toast").hidden = true, ms); }
+const attempt = async (work, wait) => { if (sample) return toast("This is a sample film. Install the app to work on your own."); if (wait) toast(wait, 60000); try { const x = await work(); if (wait) $("toast").hidden = true; return x; } catch (e) { toast(e.message, 9000); } };
+
+const pics = new Map(), queue = []; let loading = 0;
+function picture(path) {                                          // a file on disk as a blob: address, six at a time
+  if (!pics.has(path)) pics.set(path, new Promise(ok => { queue.push([path, ok]); pump(); }));
+  return pics.get(path);
+}
+async function pump() {
+  if (loading >= 6 || !queue.length) return;
+  const [path, ok] = queue.shift(); loading++;
+  try { ok(await blob(path, /\.png$/i.test(path) ? "image/png" : "image/jpeg")); } catch { pics.delete(path); ok(null); }
+  loading--; pump();
+}
+const blob = async (path, type) => URL.createObjectURL(new Blob([await D.fs.readFile(path)], { type }));
+const paint = async (el, row) => { const url = row?.picture && await picture(row.picture.path); if (url) el.style.backgroundImage = `url("${url}")`; };
+
+// ------------------------------------------------------------ the film
+const parts = () => S.view?.parts || [];
+const partAt = t => parts().find(p => t >= p.start && t < p.end) || parts().at(-1);
+const coverAt = t => { for (const p of parts()) for (const c of p.covers) if (t >= c.start && t < c.end) return c; };
+const current = () => parts().find(p => p.id === S.part);
+const chosen = () => current()?.covers.find(c => c.n === S.n);
+const draft = () => S.changes.length ? JSON.stringify(S.changes) : "[]";
+
+async function openFilm(film) {
+  stop(); Object.assign(S, { film, view: null, part: null, n: null, t: 0, clip: null, shown: null, undone: [], changes: store.get("draft." + film, []) });
+  store.set("film", film); S.fresh.clear();
+  await refresh();
+}
+let asked = 0;
+async function refresh(outside = false) {
+  if (sample || !S.film) return draw();
+  const mine = ++asked, before = S.view;
+  try {
+    const view = await desk(["change", S.film], draft());
+    if (mine !== asked) return;
+    if (view.refused.length) {                                    // Claude changed what these were about
+      toast("Some of your unsaved changes no longer fit the plan and were left out:\n" + view.refused.map(r => r.why).join("\n"), 9000);
+      const gone = new Set(view.refused.map(r => r.n)); S.changes = S.changes.filter((_, i) => !gone.has(i)); S.undone = []; keepDraft();
+    }
+    take(view, before, outside);
+  } catch (e) { toast(e.message, 9000); }
+}
+function take(view, before, outside) {
+  if (view.problems.length && before?.parts.length && before.film === view.film && !view.parts.length) view = { ...before, problems: view.problems, revision: view.revision, notes: view.notes, sources: view.sources };
+  if (outside && before && before.revision !== view.revision) compare(before, view);
+  S.view = view;
+  if (!current()) { S.part = view.parts[0]?.id ?? null; S.n = null; }
+  if (S.n != null && !chosen()) S.n = null;
+  S.t = Math.min(S.t, view.seconds);
+  draw();
+}
+function compare(a, b) {                                          // what Claude just did, in words
+  const say = (text, part) => S.events.push({ t: Date.now() / 1000, kind: "plan", film: S.film, text, part }), key = p => JSON.stringify([p.clip, p.in, p.out, p.zoom, p.center, p.mic, p.chapter]);
+  const old = new Map(a.parts.map(p => [p.id, p])); let n = 0;
+  for (const p of b.parts) {
+    const was = old.get(p.id); let text = "";
+    if (!was) text = `New part: ${p.id}`;
+    else if (key(was) !== key(p)) text = was.in !== p.in || was.out !== p.out ? `${p.id} is now ${fine(p.end - p.start)} long (was ${fine(was.end - was.start)})` : `${p.id}: framing, sound or title changed`;
+    else if (JSON.stringify(was.covers.map(c => [c.clip, c.at, c.in, c.seconds])) !== JSON.stringify(p.covers.map(c => [c.clip, c.at, c.in, c.seconds]))) text = `${p.id}: cutaways changed (${was.covers.length} to ${p.covers.length})`;
+    if (text) { n++; S.fresh.set(p.id, Date.now()); say(text, p.id); }
+    old.delete(p.id);
+  }
+  for (const id of old.keys()) { n++; say(`Removed: ${id}`); }
+  if (n) toast(`The plan was updated: ${n} ${n === 1 ? "part" : "parts"} changed.`);
+}
+const keepDraft = () => store.set("draft." + S.film, S.changes);
+
+async function change(step) {
+  if (sample) return attempt();
+  const last = S.changes.at(-1), same = last && ["do", "part", "n", "clip"].every(k => last[k] === step[k]) && ["trim", "cover", "set"].includes(step.do) && !last.use && !step.use;
+  const next = same ? [...S.changes.slice(0, -1), { ...last, ...step }] : [...S.changes, step];
+  const mine = ++asked;
+  try {
+    const view = await desk(["change", S.film], JSON.stringify(next));
+    if (mine !== asked) return;
+    if (view.refused.length) return toast(view.refused.map(r => r.why).join("\n"), 7000), draw();
+    S.changes = next; S.undone = []; keepDraft(); take(view, S.view, false);
+  } catch (e) { toast(e.message, 9000); draw(); }
+}
+const undo = () => { if (S.changes.length) { S.undone.push(S.changes.pop()); keepDraft(); refresh(); } };
+const redo = () => { if (S.undone.length) { S.changes.push(S.undone.pop()); keepDraft(); refresh(); } };
+async function save() {
+  if (!S.changes.length) return;
+  const view = await attempt(() => desk(["change", S.film, "--save"], draft()));
+  if (!view) return;
+  const n = S.changes.length; S.changes = []; S.undone = []; keepDraft(); take(view, S.view, false);
+  toast(`Saved ${n} ${n === 1 ? "change" : "changes"}. The version before is kept in the film's history folder.`);
+}
+
+// ------------------------------------------------------------ drawing
+function draw() {
+  const id = document.activeElement?.id, v = S.view;
+  $("pick").replaceChildren(...S.films.map(f => h("option", { value: f.film, selected: f.film === S.film }, f.title)));
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-current", b.dataset.tab === S.tab);
+  const bare = !v || (S.tab === "plan" && !v.parts.length);
+  for (const t of ["sources", "plan", "live"]) $(t).hidden = S.tab !== t || (bare && t !== "live");
+  $("empty").hidden = !(bare && S.tab !== "live") ;
+  $("undo").disabled = !S.changes.length; $("redo").disabled = !S.undone.length;
+  $("save").disabled = !S.changes.length || !!v?.problems.length;
+  $("save").textContent = S.changes.length ? `Save ${S.changes.length} ${S.changes.length === 1 ? "change" : "changes"}` : "Save changes";
+  $("hand").disabled = !v;
+  drawBar(); drawBusy();
+  if (!$("empty").hidden) drawEmpty();
+  if (!$("sources").hidden) drawSources();
+  if (!$("plan").hidden) { drawParts(); drawTimeline(); drawInspector(); drawMonitor(); }
+  if (S.tab === "live") drawLive();
+  if (id && document.activeElement !== $(id)) $(id)?.focus({ preventScroll: true });
+}
+function drawBar() {
+  const v = S.view, bar = $("bar"), problems = v?.problems || [], warn = v?.warnings || [], away = v ? new Set(v.offline).size : 0;
+  bar.className = problems.length ? "" : "calm"; bar.hidden = true;
+  const list = rows => h("ul", {}, rows.slice(0, 4).map(x => h("li", {}, x)), rows.length > 4 && h("li", {}, `and ${rows.length - 4} more`));
+  if (sample) bar.replaceChildren(h("span", {}, "A sample film, so you can look around. The app works with your own films on your Mac."), installer());
+  else if (problems.length) bar.replaceChildren(h("b", {}, S.changes.length ? "These changes cannot be saved" : "The plan has a problem"), list(problems));
+  else if (S.tab === "plan" && warn.length) bar.replaceChildren(h("b", {}, "Worth a look"), list(warn));
+  else if (S.tab === "plan" && away) bar.replaceChildren(h("span", {}, `${away} of the film's files are on a drive that is not connected. You can still review and edit; playing with sound needs the drive.`));
+  else return;
+  bar.hidden = false;
+}
+function drawEmpty() {
+  $("empty").replaceChildren(...(!S.view
+    ? [h("h2", {}, S.films.length ? "Opening the film" : "No films yet"), h("p", { class: "soft" }, "Start a film, add what you have, then hand it to Claude."), h("button", { class: "main", onclick: newFilm }, "New film")]
+    : S.view.problems.length ? [h("h2", {}, "The plan cannot be shown yet"), h("p", { class: "soft" }, "If Claude is writing it now, it will appear here by itself.")]
+    : [h("h2", {}, "There is no plan yet"), h("p", { class: "soft" }, "Add your sources, then paste the request into Claude Code. The plan appears here as soon as Claude writes it."),
+       h("div", { class: "row" }, h("button", { class: "main", onclick: () => tab("sources") }, "Add sources"), h("button", { onclick: handOver }, "Copy request for Claude"))]));
+}
+const said = p => p.words.filter(w => w[1] >= p.in - .15 && w[1] < p.out - .05).map(w => w[0]).join(" ");
+function drawParts() {
+  const open = id => S.view.notes.filter(n => n.part === id && !n.done).length;
+  $("parts").replaceChildren(...parts().map(p => h("button", { class: "part" + (Date.now() - (S.fresh.get(p.id) || 0) < 60000 ? " fresh" : ""), "aria-current": p.id === S.part, onclick: () => select(p.id, null, p.start) },
+    h("span", { class: "num soft" }, clock(p.start)), h("b", { class: "cut-name" }, p.chapter || p.id, open(p.id) ? h("span", { class: "n" }, `  ${open(p.id)} note${open(p.id) > 1 ? "s" : ""}`) : ""),
+    h("p", {}, p.intro ? "Logo film, silent" : said(p) || p.clip))));
+}
+function select(part, n, t) { S.part = part; S.n = n; S.word = null; if (t != null) seek(t, false); draw(); moveHead(); $("parts").querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest" }); }
+
+function scale() { const fit = Math.max(320, $("roll").clientWidth - 2) / Math.max(S.view.seconds, 1); return fit * Math.pow(Math.max(1, 60 / fit), S.zoom / 100); }
+function drawTimeline() {
+  const v = S.view, k = scale(), film = $("film"), some = v.parts.some(p => p.online && !p.intro),            // hatching says which are missing, so not when all are
+    off = x => x.online || !some ? "" : " off", at = (a, b) => `left:${r2(a * k)}px;width:${Math.max(1.5, r2((b - a) * k - 1))}px`, out = [];
+  film.style.width = Math.ceil(v.seconds * k) + "px";
+  const step = [1, 2, 5, 10, 15, 30, 60, 120, 300].find(s => s * k > 62) || 600;
+  for (let s = 0; s < v.seconds; s += step) out.push(h("span", { class: "tick num", style: `left:${s * k}px` }, clock(s)));
+  let free = 0;
+  for (const p of v.parts) {
+    const label = p.chapter || "";
+    if (label && p.start * k >= free) { out.push(h("button", { class: "blk chap", style: `left:${p.start * k}px`, tabIndex: -1, onclick: () => select(p.id, null, p.start) }, label)); free = p.start * k + label.length * 7.4 + 14; }
+    const wide = (p.end - p.start) * k > 46;
+    out.push(h("button", { class: "blk talk" + (p.intro ? " logo" : "") + off(p), style: at(p.start, p.end), title: p.id, "aria-label": `Part ${p.id}`, "aria-current": p.id === S.part && S.n == null, onclick: e => select(p.id, null, timeOf(e, p)) }, wide ? p.id : ""));
+    for (const c of p.covers) {
+      const w = (c.end - c.start) * k, b = h("button", { class: "blk cov" + off(c), style: at(c.start, c.end), title: `${c.clip}, ${r2(c.end - c.start)} s`, "aria-label": `Cutaway ${c.clip}`, "aria-current": p.id === S.part && c.n === S.n,
+        onclick: () => { if (!b.dragged) select(p.id, c.n, c.start); } }, w > 60 && h("span", {}, c.clip), w > 24 && h("i", { class: "grip" }));
+      b.addEventListener("pointerdown", e => drag(e, b, p, c, k)); if (w > 10) paint(b, c); out.push(b);
+    }
+  }
+  for (const x of [...v.lists.map(l => ({ ...l, text: l.heading })), ...v.labels.map(l => ({ ...l, text: l.lines.join(" ") }))]) out.push(h("span", { class: "blk txt", style: at(x.start, x.end), title: x.text }, (x.end - x.start) * k > 30 ? x.text : ""));
+  out.push(h("div", { id: "head" }));
+  film.replaceChildren(...out); moveHead(false);
+}
+const timeOf = (e, p) => e.clientX ? Math.min(p.end - .05, Math.max(p.start, (e.clientX - $("film").getBoundingClientRect().left) / scale())) : p.start;
+function drag(e, b, p, c, k) {                                    // move a cutaway, or pull its right edge
+  if (e.button || sample) return;
+  const grip = e.target.className === "grip", x0 = e.clientX, w = b.offsetWidth, left = b.offsetLeft; b.dragged = false;
+  const move = m => { const d = m.clientX - x0; if (Math.abs(d) > 4) b.dragged = true; if (b.dragged) grip ? b.style.width = Math.max(4, w + d) + "px" : b.style.left = left + d + "px"; };
+  const up = u => {
+    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+    if (!b.dragged) return;
+    const d = (u.clientX - x0) / k, step = { do: "cover", part: p.id, n: c.n, clip: c.clip };
+    S.part = p.id; S.n = c.n; if (u.type === "pointercancel") return drawTimeline();
+    change(grip ? { ...step, seconds: r2(Math.max(.2, c.seconds + d)) } : { ...step, at: r2(Math.max(p.in, c.at + d)) });
+  };
+  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+}
+function moveHead(follow = true) {
+  const x = S.t * scale(), roll = $("roll"); if ($("head")) $("head").style.left = x + "px";
+  if (follow && (x < roll.scrollLeft + 30 || x > roll.scrollLeft + roll.clientWidth - 60)) roll.scrollLeft = x - roll.clientWidth * .25;
+}
+
+// ------------------------------------------------------------ the monitor
+function crop(w, hgt, zoom, [cx, cy]) {                           // the same box the film is cut to
+  const shape = S.view.size[0] / S.view.size[1], bh = Math.min(hgt, w / shape) / Math.max(zoom, 1), bw = bh * shape;
+  return { w: bw / w, h: bh / hgt, x: Math.min(Math.max(cx - bw / w / 2, 0), 1 - bw / w), y: Math.min(Math.max(cy - bh / hgt / 2, 0), 1 - bh / hgt) };
+}
+async function drawMonitor() {
+  const v = S.view, p = partAt(S.t), c = coverAt(S.t), row = c || p, screen = $("still").parentNode; if (!p) return;
+  screen.style.setProperty("--shape", v.size.join("/")); screen.style.setProperty("--ratio", v.size[0] / v.size[1]);
+  $("clock").textContent = `${fine(S.t)} of ${clock(v.seconds)}`;
+  const line = v.lines.find(l => S.t >= l[0] && S.t < l[1]); $("cap").textContent = line ? line[2] : "";
+  const film = S.clip?.part === p.id && S.clip.key === clipKey(p) && S.clip.url; $("reel").hidden = !film;
+  $("tag").hidden = !!film || !row.picture || row.picture.exact; $("tag").textContent = "Nearest picture of this clip";
+  $("how").textContent = S.making ? "Making the preview" : film ? "As it is cut, without titles" : p.online && !S.view.offline.length ? "" : "Pictures only, no sound";
+  const want = row.picture?.path || ""; if (film) return;
+  if (S.shown === want + row.start && !$("still").hidden) return place(row);
+  const url = want && await picture(want); if (partAt(S.t) !== p || coverAt(S.t) !== c) return;
+  S.shown = want + row.start; $("still").hidden = !url; $("blank").hidden = !!url;
+  if (url) { $("still").src = url; await $("still").decode?.().catch(() => {}); place(row); }
+  else $("blank").replaceChildren(h("b", {}, c ? c.clip : p.id), h("span", { class: "small" }, sample ? "Sample shot" : "No picture taken yet"));
+}
+function place(row) {
+  const img = $("still"); if (!img.naturalWidth || !S.view) return;
+  const look = row.looks?.filter(l => l.start <= S.t + .001).at(-1) || row, b = crop(img.naturalWidth, img.naturalHeight, look.zoom, look.center);
+  Object.assign(img.style, { width: 100 / b.w + "%", height: 100 / b.h + "%", left: -b.x / b.w * 100 + "%", top: -b.y / b.h * 100 + "%" });
+}
+function seek(t, show = true) {
+  S.t = Math.max(0, Math.min(t, S.view.seconds - .01));
+  const p = partAt(S.t);
+  if (S.clip?.url && S.clip.part === p.id) { if (Math.abs($("reel").currentTime - (S.t - p.start)) > .12) $("reel").currentTime = S.t - p.start; }
+  else if (S.playing) startPart();
+  if (show) { moveHead(); drawMonitor(); }
+}
+const clipKey = p => JSON.stringify([S.film, p.id, p.in, p.out, p.zoom, p.center, p.mic, p.looks.length, p.covers.map(c => [c.clip, c.at, c.in, c.seconds])]);
+const clips = new Map();
+function makeClip(p) {
+  const key = clipKey(p);
+  if (!clips.has(key)) { const made = desk(["clip", S.film, "--part", p.id, "--changes"], draft()).then(x => blob(x.path, "video/mp4")); made.catch(() => clips.delete(key)); clips.set(key, made); }
+  return clips.get(key);
+}
+const canPlay = p => !sample && p.online && p.covers.every(c => c.online);
+async function startPart() {
+  const p = partAt(S.t), mine = S.turn = {};
+  if (!canPlay(p)) { $("reel").pause(); S.clip = null; return drawMonitor(); }
+  S.making = true; drawMonitor();
+  try {
+    const url = await makeClip(p); if (S.turn !== mine) return;
+    S.clip = { part: p.id, url, key: clipKey(p) }; $("reel").src = url; $("reel").currentTime = Math.max(0, S.t - p.start); S.making = false; drawMonitor();
+    if (S.playing) await $("reel").play();
+    const next = parts()[parts().indexOf(p) + 1]; if (S.playing && next && canPlay(next)) makeClip(next).catch(() => {});
+  } catch (e) { if (S.turn === mine) { S.making = false; stop(); toast(e.message, 8000); } }
+}
+function play() { if (S.playing) return stop(); if (S.t >= S.view.seconds - .1) S.t = 0; S.playing = true; S.tickAt = performance.now(); $("play").textContent = "Pause"; startPart(); requestAnimationFrame(tick); }
+function stop() { S.playing = false; S.turn = null; S.making = false; $("play").textContent = "Play"; $("reel").pause(); }
+function tick(now) {
+  if (!S.playing || !S.view) return;
+  const p = partAt(S.t), dt = Math.min(.5, (now - S.tickAt) / 1000); S.tickAt = now;
+  if (S.clip?.part === p.id && !S.making) { const v = $("reel"); S.t = v.ended ? p.end + .001 : Math.min(p.end + .001, p.start + v.currentTime); } else if (!S.making) S.t += dt;
+  if (S.t >= S.view.seconds) { S.t = S.view.seconds - .01; stop(); }
+  else if (partAt(S.t) !== p) { S.part = partAt(S.t).id; S.n = null; startPart(); drawParts(); drawInspector(); }
+  moveHead(); drawMonitor(); requestAnimationFrame(tick);
+}
+
+// ------------------------------------------------------------ the inspector
+const number = (id, label, value, step, done, extra = {}) => h("label", { for: id }, label, h("input", { id, type: "number", step, value: r2(value), ...extra, onchange: e => { const x = parseFloat(e.target.value); Number.isFinite(x) ? done(x) : draw(); } }));
+function drawInspector() {
+  const p = current(), c = chosen(); if (!p) return $("inspect").replaceChildren();
+  $("inspect").replaceChildren(...(c ? coverPanel(p, c) : partPanel(p)));
+}
+function coverPanel(p, c) {
+  const step = x => change({ do: "cover", part: p.id, n: c.n, clip: c.clip, ...x }), pic = h("div", { class: "pic", style: "aspect-ratio:16/9;background:#111 center/cover;border-radius:6px" }); paint(pic, c);
+  return [h("section", {}, h("div", { class: "row" }, h("h2", { class: "cut-name" }, c.clip), h("button", { class: "quiet push", onclick: () => select(p.id, null) }, "Back to part")), pic, h("p", { class: "soft small path" }, base(c.file)),
+      h("div", { class: "pair" }, number("cov-at", "Starts, s", c.at, .1, x => step({ at: x })), number("cov-len", "Lasts, s", c.seconds, .1, x => step({ seconds: x })), number("cov-in", "From, s in clip", c.in, .1, x => step({ in: x })))),
+    h("section", {}, h("h3", {}, "Over these words"), words(p, c)),
+    h("section", {}, h("div", { class: "row" }, h("button", { onclick: () => chooseClip("Swap this cutaway", key => step({ use: key })) }, "Swap picture"), h("button", { class: "quiet", onclick: () => { S.n = null; change({ do: "drop-cover", part: p.id, n: c.n, clip: c.clip }); } }, "Remove")))];
+}
+function words(p, c) {
+  const list = c ? p.words.filter(w => w[2] > c.at - 3 && w[1] < c.at + c.seconds + 3) : p.words;
+  if (!list.length) return h("p", { class: "soft small" }, p.intro ? "The logo film plays silently." : "There is no transcript for this clip.");
+  const under = w => c ? w[2] > c.at && w[1] < c.at + c.seconds : p.covers.some(x => w[2] > x.at && w[1] < x.at + x.seconds);
+  return h("div", { class: "words" }, list.map(w => [h("button", { class: (w[1] >= p.in - .15 && w[1] < p.out - .05 ? "in" : "") + (under(w) ? " under" : ""), "aria-pressed": S.word === w[1], onclick: () => { S.word = w[1]; if (w[1] >= p.in && w[1] < p.out) seek(p.start + w[1] - p.in); drawInspector(); } }, w[0]), " "]));
+}
+function partPanel(p) {
+  const i = parts().indexOf(p), w = p.words.find(x => x[1] === S.word), trim = x => change({ do: "trim", part: p.id, in: p.in, out: p.out, ...x }), set = x => change({ do: "set", part: p.id, ...x }), long = S.view.kind === "long";
+  const out = [h("section", {}, h("div", { class: "row" }, h("h2", {}, p.id), h("span", { class: "soft num push" }, `${fine(p.end - p.start)} long`)),
+    long && !p.intro && h("label", { for: "chapter" }, "Chapter title", h("input", { id: "chapter", type: "text", value: p.chapter || "", placeholder: "No title", onchange: e => set({ chapter: e.target.value }) })),
+    h("div", { class: "row" }, h("button", { disabled: !i, onclick: () => change({ do: "order", part: p.id, to: i - 1 }) }, "Earlier"), h("button", { disabled: i === parts().length - 1, onclick: () => change({ do: "order", part: p.id, to: i + 1 }) }, "Later"), h("button", { class: "quiet", onclick: () => change({ do: "drop-part", part: p.id }) }, "Remove part")))];
+  if (!p.intro) {
+    out.push(h("section", {}, h("h3", {}, "Words"), h("p", { class: "soft small" }, w ? "Use the chosen word:" : "Choose a word to cut there. Blue lines show where a cutaway covers the presenter."), words(p),
+      w && h("div", { class: "row" }, h("button", { onclick: () => trim({ in: r2(Math.max(0, w[1] - .08)) }) }, "Start here"), h("button", { onclick: () => trim({ out: r2(w[2] + .12) }) }, "End here"),
+        h("button", { disabled: w[1] < p.in || w[1] >= p.out, onclick: () => chooseClip("Add a cutaway here", key => change({ do: "add-cover", part: p.id, clip: key, at: r2(w[1]), seconds: r2(Math.min(2.5, p.out - w[1])), in: 0 })) }, "Add cutaway")),
+      h("div", { class: "pair" }, number("part-in", "Starts, s in clip", p.in, .1, x => trim({ in: x })), number("part-out", "Ends, s in clip", p.out, .1, x => trim({ out: x })))));
+    out.push(h("section", {}, h("h3", {}, "Framing"), p.frames ? h("p", { class: "soft small" }, `This part changes framing ${p.frames} times. Leave a note to have it changed.`) : framer(p, set)));
+    if (long) out.push(h("section", {}, h("h3", {}, "Microphone"), h("div", { class: "seg" }, [[null, p.host_mic ? `Host (${p.host_mic})` : "Automatic"], ["left", "Left"], ["right", "Right"], ["both", "Both"]].map(([m, t]) => h("button", { "aria-pressed": (p.mic || null) === m, onclick: () => set({ mic: m }) }, t))),
+      p.mic === "both" && h("p", { class: "soft small" }, "Both is right only when two hosts are seen talking to each other.")));
+  }
+  out.push(notesPanel(p)); return out;
+}
+function framer(p, set) {
+  const box = h("div", { class: "framer" }), img = h("img", { alt: "The whole frame, with the part that is used outlined" }), mark = h("i");
+  const show = (zoom, center) => { if (!img.naturalWidth) return; const b = crop(img.naturalWidth, img.naturalHeight, zoom, center); mark.style.cssText = `left:${b.x * 100}%;top:${b.y * 100}%;width:${b.w * 100}%;height:${b.h * 100}%`; };
+  if (p.picture) { picture(p.picture.path).then(u => { if (u) img.src = u; }); img.onload = () => show(p.zoom, p.center); box.append(img, mark); }
+  box.onpointerdown = e => { const at = m => { const b = box.getBoundingClientRect(), f = x => r2(Math.min(1, Math.max(0, x))); return [f((m.clientX - b.left) / b.width), f((m.clientY - b.top) / b.height)]; }; let c = at(e); show(p.zoom, c); box.setPointerCapture(e.pointerId); box.onpointermove = m => show(p.zoom, c = at(m)); box.onpointerup = () => { box.onpointermove = null; set({ zoom: p.zoom, center: c }); }; };
+  return h("div", { style: "display:grid;gap:8px" }, p.picture && box, h("label", { for: "zoom-in" }, `Zoom ${r2(p.zoom)}x`, h("input", { id: "zoom-in", type: "range", min: 1, max: 2.5, step: .01, value: p.zoom, oninput: e => show(+e.target.value, p.center), onchange: e => set({ zoom: +e.target.value, center: p.center }) })), p.picture && h("p", { class: "soft small" }, "Drag on the picture to aim."));
+}
+function notesPanel(p) {
+  const rows = S.view.notes.filter(n => n.part === p.id || !n.part), field = h("textarea", { id: "note", placeholder: "For example: slower start, use the pool shot here", value: S.typed.note || "", oninput: e => S.typed.note = e.target.value });
+  const add = part => S.typed.note?.trim() && attempt(async () => { await desk(["note", S.film, S.typed.note, ...(part ? ["--part", part] : [])]); S.typed.note = ""; field.value = ""; await refresh(); });
+  return h("section", {}, h("h3", {}, "Notes for Claude"), rows.map(n => h("div", { class: "note" + (n.done ? " done" : "") }, h("span", {}, n.text), h("span", { class: "soft small" }, `${n.part ? "" : "Whole film. "}${n.done ? "Done" + (n.answer ? ": " + n.answer : "") : "Open"}`))),
+    h("label", { for: "note" }, "New note", field), h("div", { class: "row" }, h("button", { onclick: () => add(p.id) }, "Add to this part"), h("button", { class: "quiet", onclick: () => add() }, "Add to the film")));
+}
+function chooseClip(title, done) {
+  const media = Object.entries(S.view.media), grid = h("div", { class: "grid" }), find = h("input", { id: "find-clip", type: "text", placeholder: "Search by name", oninput: () => fill() });
+  const fill = () => grid.replaceChildren(...media.filter(([k, m]) => (k + m.file).toLowerCase().includes(find.value.toLowerCase())).map(([k, m]) => { const pic = h("div", { class: "pic" }); paint(pic, m); return h("button", { onclick: () => { $("ask").close(); done(k); } }, pic, h("span", { class: "cut-name" }, k)); }));
+  fill(); ask(h("h2", {}, title), find, grid, h("div", { class: "row" }, h("button", { class: "quiet push", onclick: () => $("ask").close() }, "Cancel")));
+}
+const ask = (...kids) => { $("ask").replaceChildren(h("div", {}, ...kids)); if (!$("ask").open) $("ask").showModal(); };
+
+// ------------------------------------------------------------ sources
+const LANES = [["reference", "Reference video", "A film to follow or take ideas from. Claude studies its pace, cuts and titles, and does not reuse its pictures or sound."],
+  ["footage", "Footage", "Your own clips. Choose a file or a whole folder. Nothing is copied or changed."],
+  ["script", "Script or transcript", "What should be said. Paste it, or choose a text or subtitle file."],
+  ["voice", "Voice-over", "Recorded narration."], ["music", "Music", "Kept off until you switch it on. Claude never adds music by itself."], ["effect", "Sound effects", "Short sounds, such as a swoosh for chapter titles."]];
+const TYPES = { reference: /\.(mp4|mov|m4v|mkv|webm|avi)$/i, footage: /\.(mp4|mov|m4v|mxf|mkv|avi|mts|m2ts|webm)$/i, script: /\.(txt|md|srt|vtt|docx|pdf)$/i, voice: /\.(wav|mp3|m4a|aac|aif|aiff|flac)$/i };
+TYPES.music = TYPES.effect = TYPES.voice;
+function drawSources() {
+  const v = S.view, folders = {};
+  for (const m of Object.values(v.media)) { const f = m.file.split("/").slice(0, -1).join("/"); (folders[f] ??= { n: 0, away: 0 }).n++; if (!m.online) folders[f].away++; }
+  const used = Object.entries(folders).sort((a, b) => b[1].n - a[1].n);
+  $("sources").replaceChildren(h("div", { class: "sheet" }, h("div", {}, h("h2", {}, `What ${v.title} is made from`), h("p", { class: "soft" }, "Add what you have. Claude reads this list before it starts.")),
+    LANES.map(([kind, name, about]) => h("section", { class: "lane" }, h("div", {}, h("h3", {}, name), h("p", { class: "soft small" }, about)), h("div", { class: "items" }, v.sources.filter(s => s.kind === kind).map(sourceCard),
+      kind === "footage" && used.length > 0 && h("div", { class: "item" }, h("b", {}, `Already in the plan: ${Object.keys(v.media).length} clips`), used.slice(0, 5).map(([f, x]) => h("div", { class: "small soft path" }, `${x.n} from ${f.split("/").slice(-2).join("/")}${x.away ? ", not connected" : ""}`)), used.length > 5 && h("div", { class: "small soft" }, `and ${used.length - 5} more folders`)),
+      h("div", { class: "row" }, h("button", { id: "add-" + kind, onclick: () => browse(kind) }, kind === "footage" ? "Choose clips or a folder" : "Choose a file"), kind === "reference" && h("button", { onclick: addLink }, "Paste a link"), kind === "script" && h("button", { onclick: addText }, "Paste text")))))));
+}
+function sourceCard(s) {
+  const act = (args, wait) => attempt(async () => { await desk(args); await refresh(); }, wait), reading = S.jobs.has(s.id), verb = s.kind === "reference" ? "Study" : "Index";
+  return h("div", { class: "item" }, h("div", { class: "row" }, h("b", { class: "path" }, s.label), !s.online && h("span", { class: "soft small" }, "Not connected"), h("button", { class: "quiet push", onclick: () => act(["remove", S.film, s.id]) }, "Remove from list")),
+    s.kind === "reference" && h("div", { class: "seg" }, [["follow", "Follow its format"], ["inspire", "Inspiration only"]].map(([k, t]) => h("button", { "aria-pressed": s.purpose === k, onclick: () => act(["set", S.film, s.id, "--purpose", k]) }, t))),
+    s.kind === "music" && h("label", { class: "switch" }, h("input", { type: "checkbox", checked: s.use, onchange: e => act(["set", S.film, s.id, "--use", e.target.checked ? "yes" : "no"]) }), "Use this music in the film"),
+    s.kind === "music" && s.use && S.view.kind === "long" && h("p", { class: "soft small" }, "Long films are built in Resolve without music for now. Claude will tell you where to lay this track."),
+    s.text && h("pre", {}, s.text), s.sheets?.length > 0 && h("div", { class: "shots" }, s.sheets.map(f => { const img = h("img", { alt: "Picture sheet" }); picture(f).then(u => { if (u) img.src = u; }); return h("button", { "aria-label": "Enlarge", onclick: () => enlarge(f) }, img); })),
+    h("div", { class: "row" }, (s.kind === "reference" || s.kind === "footage") && h("button", { disabled: reading || !s.online, onclick: () => { attempt(() => run(["desk", "read", S.film, s.id], { job: s.id })).then(() => refresh()); drawSources(); } }, reading ? "Reading; see Live" : s.read ? `${verb} again` : `${verb} it now`),
+      TYPES.voice.test(s.path || "") && h("button", { onclick: e => listen(e.target, s.path) }, "Listen"),
+      h("input", { type: "text", id: "note-" + s.id, "aria-label": "Note", placeholder: "Note for Claude", value: s.note, style: "flex:1 1 200px", onchange: e => act(["set", S.film, s.id, "--note", e.target.value]) })));
+}
+async function enlarge(path) { const u = await picture(path); if (u) { $("big").replaceChildren(h("div", {}, h("img", { src: u, alt: base(path) }), h("div", { class: "row" }, h("span", { class: "soft small" }, base(path)), h("button", { class: "push", onclick: () => $("big").close() }, "Close")))); $("big").showModal(); } }
+let sound;
+const listen = (button, path) => attempt(async () => { if (sound) { sound.pause(); sound = null; button.textContent = "Listen"; return; } sound = new Audio(await blob(path, "audio/" + (/wav$/i.test(path) ? "wav" : /m4a|aac/i.test(path) ? "mp4" : "mpeg"))); await sound.play(); button.textContent = "Stop"; });
+function addLink() {
+  const link = h("input", { id: "link", type: "text", placeholder: "https://" });
+  ask(h("h2", {}, "Reference from a link"), h("p", { class: "soft" }, "A public YouTube, Instagram or other video. It is fetched only when you or Claude study it."), h("label", { for: "link" }, "Link", link),
+    buttons("Add link", () => desk(["add", S.film, "reference", link.value.trim()])));
+}
+function addText() {
+  const text = h("textarea", { id: "script", rows: 12, placeholder: "One line for each sentence or idea", value: S.typed.script || "", oninput: e => S.typed.script = e.target.value });
+  ask(h("h2", {}, "Script or transcript"), h("label", { for: "script" }, "Text", text), buttons("Add text", async () => { await desk(["add", S.film, "script"], text.value); S.typed.script = ""; }));
+}
+const buttons = (label, work) => h("div", { class: "row" }, h("button", { class: "main push", onclick: () => attempt(async () => { await work(); $("ask").close(); await refresh(); }) }, label), h("button", { class: "quiet", onclick: () => $("ask").close() }, "Cancel"));
+async function browse(kind) {
+  if (sample) return attempt();
+  const home = S.home, places = [["Home", home], ["Movies", home + "/Movies"], ["Downloads", home + "/Downloads"], ["Desktop", home + "/Desktop"], ["Drives", "/Volumes"]];
+  const list = h("div", { class: "list" }), path = h("input", { id: "path", type: "text", onchange: () => open(path.value) }), chosen = new Set();
+  const add = h("button", { class: "main push", onclick: () => attempt(async () => { for (const f of chosen.size ? chosen : [path.value]) await desk(["add", S.film, kind, f]); $("ask").close(); await refresh(); }) });
+  const label = () => { add.textContent = chosen.size ? `Add ${chosen.size} ${chosen.size === 1 ? "file" : "files"}` : "Add this folder"; add.disabled = !chosen.size && kind !== "footage"; };
+  async function open(folder) {
+    folder = folder.replace(/(.)\/+$/, "$1"); let rows;
+    try { if ((await D.fs.stat(folder)).isFile) { chosen.clear(); chosen.add(folder); return label(); } rows = await D.fs.readdir(folder); } catch (e) { return toast(/^(EPERM|EACCES)/.test(e.message) ? "macOS does not allow reading that folder. Allow it in System Settings, under Privacy and Security." : "Cannot open " + folder); }
+    path.value = folder; chosen.clear(); store.set("folder", folder); label();
+    rows = rows.filter(r => !r.name.startsWith(".") && (!r.isFile || TYPES[kind].test(r.name))).sort((a, b) => a.isFile - b.isFile || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    list.replaceChildren(...rows.map(r => { const full = (folder === "/" ? "" : folder) + "/" + r.name; const b = h("button", { class: r.isFile ? "" : "dir", onclick: () => { if (!r.isFile) return open(full); chosen.has(full) ? chosen.delete(full) : chosen.add(full); b.setAttribute("aria-pressed", chosen.has(full)); label(); } }, h("span", { class: "cut-name" }, r.isFile ? r.name : r.name + "/")); return b; }), ...(rows.length ? [] : [h("p", { class: "soft", style: "padding:12px" }, "Nothing here fits this kind of source.")]));
+    list.scrollTop = 0;
+  }
+  ask(h("h2", {}, "Add " + LANES.find(l => l[0] === kind)[1].toLowerCase()), h("div", { class: "row" }, places.map(([n, p]) => h("button", { onclick: () => open(p) }, n)), h("button", { class: "quiet", onclick: () => open(path.value.split("/").slice(0, -1).join("/") || "/") }, "Up")), h("label", { for: "path" }, "Folder", path), list,
+    h("div", { class: "row" }, add, h("button", { class: "quiet", onclick: () => $("ask").close() }, "Cancel")));
+  open(store.get("folder", home));
+}
+function newFilm() {
+  if (sample) return attempt();
+  const name = h("input", { id: "title", type: "text", placeholder: "For example: River House, English" }), kind = h("select", { id: "kind" }, h("option", { value: "long" }, "Long film, built in Resolve"), h("option", { value: "reel" }, "Reel, finished without Resolve"));
+  ask(h("h2", {}, "New film"), h("label", { for: "title" }, "Title", name), h("label", { for: "kind" }, "Kind", kind), buttons("Create", async () => { const made = await desk(["new", name.value.trim() || "Untitled", "--kind", kind.value]); await loadFilms(); S.tab = "sources"; await openFilm(made.film); }));
+}
+
+// ------------------------------------------------------------ live
+const runs = () => { const open = new Map(); for (const e of S.events) if (e.run) e.kind === "end" ? open.delete(e.run) : open.set(e.run, { ...(open.get(e.run) || { start: e }), last: e }); return [...open.values()].filter(r => Date.now() / 1000 - r.last.t < 1800); };
+const progress = r => { const m = /^(\d+)\/(\d+)\b/.exec(r.last.text); return m && +m[2] ? +m[1] / +m[2] : null; };
+const friendly = t => { const [a, b] = t.split(" "); return ({ "edit render": "Rendering the video", "edit stills": "Making graded stills", "edit check": "Checking the edit", "edit verify": "Checking the finished video", "edit words": "Transcribing the clips", "edit new": "Making a first cut", "edit build": "Building the timeline in Resolve", "footage scan": "Reading the footage", "footage match": "Finding the best takes", "footage mics": "Listening to the microphones", "youtube check": "Checking the plan", "youtube build": "Building the timeline in Resolve", "youtube verify": "Comparing the timeline with the plan", "youtube outline": "Mapping a finished film", "desk read": "Reading a source", "desk pictures": "Taking pictures" })[`${a} ${b}`] || (a === "study" ? "Studying the reference" : t); };
+// ------------------------------------------------------------ following a chat
+const shortly = (t, n = 160) => { t = String(t).replace(/[*`#]/g, "").trim().split("\n")[0]; return t.length > n ? t.slice(0, n).trimEnd() + " ..." : t; };
+function doing() {                                                // what the chat is at, from its last entries
+  const k = S.talk; if (!k) return null;
+  const open = k.events.filter(e => e.kind === "do" && !k.done.has(e.step)).at(-1), last = k.events.findLast(e => !e.helper), quiet = Date.now() / 1000 - Math.max(k.at, last?.t || 0);
+  if (!last) return { on: false, text: "Nothing has happened in this chat yet" };
+  if (last.kind === "rest") return { on: false, text: last.text === "You stopped it" ? "You stopped this chat" : "Claude has finished its turn" };
+  if (open?.tool === "AskUserQuestion") return { on: false, text: "Claude is waiting for your answer in the chat" };
+  if (open) return { on: quiet < 1800, text: open.text, since: open.t, late: quiet > 600 };
+  return quiet > 600 ? { on: false, text: "Quiet for now" } : { on: true, text: last.kind === "you" ? "Reading your message" : "Thinking or writing", since: last.t };
+}
+async function openChat(id) {
+  S.chat = id; S.talk = null; S.pin = null; S.opened.clear(); store.set("chat", id || ""); if (S.tab === "live") drawLive(); drawBusy();
+  if (id) await readChat(true);
+}
+let chatting = false;
+async function readChat(all = false) {
+  if (!S.chat || (chatting && !all)) return; const id = S.chat; chatting = true;
+  try {
+    const old = all ? null : S.talk, got = await desk(["chat", id], JSON.stringify(old?.marks || {}));
+    if (id !== S.chat) return;
+    const known = new Set(old?.events.map(e => e.id)), events = [...(old?.events || []), ...got.events.filter(e => !known.has(e.id))].slice(-1500);
+    S.talk = { ...got, events, done: new Map(events.filter(e => e.kind === "result").map(e => [e.step, e])), stamp: (old?.stamp || 0) + 1 };
+  } catch (e) { if (all && id === S.chat) { S.chat = null; toast(e.message, 9000); } } finally { chatting = false; }
+}
+let ticks = 0, stamped = 0;
+async function pollChat() {
+  if (ticks++ % 15 === 0) {
+    S.chats = await desk(["chats"]); const kept = store.get("chat", null);
+    if (S.chat == null && ticks === 1) { const id = kept === "" ? null : S.chats.some(c => c.chat === kept) && Date.now() / 1000 - S.chats.find(c => c.chat === kept).at < 3600 ? kept : S.chats[0]?.chat; if (id) await openChat(id); }
+  }
+  const file = S.chats.find(c => c.chat === S.chat)?.file; if (!file) return;
+  const st = await D.fs.stat(file).catch(() => null);
+  if (st && (st.mtimeMs !== stamped || ticks % 5 === 0)) { stamped = st.mtimeMs; await readChat(); }       // now and then anyway: helpers and new pictures have files of their own
+}
+function rich(text) {                                             // bold and code only; everything else stays as written
+  return String(text).split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).map(x => /^\*\*.+\*\*$/.test(x) ? h("b", {}, x.slice(2, -2)) : /^`.+`$/.test(x) ? h("code", {}, x.slice(1, -1)) : x.replace(/^#+ /gm, ""));
+}
+const thumbs = paths => paths?.length > 0 && h("div", { class: "shots" }, paths.map(p => { const b = h("button", { "aria-label": "Show this picture", onclick: () => { S.pin = p; drawLive(); } }); picture(p).then(u => b.replaceChildren(u ? h("img", { src: u, alt: "" }) : "Picture is gone")); return b; }));
+function chatRow(e, time) {
+  const when = h("time", { class: "num" }, time(e.t)), helper = e.helper && h("span", { class: "who" }, "Helper");
+  if (e.kind === "say") return h("div", { class: "ev talk" }, when, h("div", {}, helper, h("div", { class: "body" }, rich(e.text))));
+  if (e.kind === "you") return h("div", { class: "ev you" }, when, h("div", {}, h("span", { class: "who" }, "You"), h("div", { class: "body" }, e.text)), thumbs(e.pictures));
+  if (e.kind === "think") return h("div", { class: "ev think" }, when, h("div", {}, h("span", { class: "who" }, e.helper ? "Helper thinking" : "Thinking"), h("div", { class: "body" }, rich(e.text))));
+  if (e.kind === "rest") return h("div", { class: "ev line" }, when, h("p", {}, e.text));
+  const r = S.talk.done.get(e.step), d = h("details", { open: S.opened.has(e.id), ontoggle: () => { d.open ? S.opened.add(e.id) : S.opened.delete(e.id); } }, h("summary", {}, (e.helper ? "Helper: " : "") + e.text + (!r ? " (running)" : r.bad ? " (did not work)" : "")), e.full && h("pre", { tabIndex: 0 }, e.full), r?.text && h("pre", { tabIndex: 0 }, r.text));
+  return h("div", { class: "ev step" + (r?.bad ? " bad" : "") }, when, d, thumbs(r?.pictures));
+}
+function showing() {                                              // what the big view holds: the one chosen, or the newest picture, or the reference
+  const all = (S.talk?.media || []); return all.find(m => m.path === S.pin) || (S.pin && { path: S.pin, kind: "picture", label: base(S.pin) }) || all.find(m => !m.reference) || all[0];
+}
+function drawStrip() {
+  const all = S.talk.media, now = showing();
+  return h("div", { class: "strip", id: "strip" }, all.map(m => { const b = h("button", { "aria-pressed": m.path === now?.path, title: m.label, "aria-label": m.label, onclick: () => { S.pin = m.path; drawLive(); } }, (m.reference || m.kind === "video") && h("span", {}, m.reference ? "Reference" : "Video")); if (m.kind === "picture" || m.poster) paint(b, { picture: { path: m.poster || m.path } }); return b; }));
+}
+
+function drawBusy() {
+  const w = doing(); if (w?.on) { $("busy").firstChild.className = "lamp on"; $("busy").lastChild.textContent = w.text; return; }
+  const r = runs().at(-1); $("busy").firstChild.className = "lamp" + (r ? " on" : ""); $("busy").lastChild.textContent = r ? friendly(r.start.text) : sample ? "Sample" : "Nothing running";
+}
+function drawLive() {
+  const w = doing(), mine = S.events.filter(e => w ? ["plan", "saved"].includes(e.kind) && (!e.film || e.film === S.film) && e.t >= (S.talk.events[0]?.t || 0) : S.everything || !e.film || e.film === S.film), r = runs().at(-1), share = r && progress(r), said = mine.findLast(e => e.kind === "say");
+  $("now").replaceChildren(h("div", { class: "row" }, h("h2", {}, w ? w.text : S.chat ? "Opening the chat" : r ? friendly(r.start.text) : said ? said.text : "Nothing is running"), (w ? w.on && w.since : r) && h("span", { class: "soft num" }, clock(Date.now() / 1000 - (w ? w.since : r.start.t))), S.jobs.size > 0 && h("button", { id: "halt", onclick: () => { for (const p of S.jobs.values()) p.kill().catch(() => {}); } }, "Stop"),
+      S.chats.length > 0 && h("label", { class: "row push", for: "follow" }, "Following", h("select", { id: "follow", onchange: e => openChat(e.target.value || null) }, S.chats.map(c => h("option", { value: c.chat, selected: c.chat === S.chat }, c.title)), h("option", { value: "", selected: !S.chat }, "Commands only"))),
+      !S.chat && h("label", { class: "switch" + (S.chats.length ? "" : " push") }, h("input", { type: "checkbox", id: "everything", checked: S.everything, onchange: e => { S.everything = e.target.checked; drawLive(); } }), "Show every film")),
+    h("p", { class: "soft" }, w ? w.late ? "This step has been going for a while. The chat may be waiting for your approval." : r ? `${friendly(r.start.text)}: ${r.last.kind === "start" ? "starting" : r.last.text}` : shortly(S.talk.events.findLast(e => e.kind === "say" && !e.helper)?.text || "") : r ? r.last.kind === "start" ? "Starting" : r.last.text : said ? "The last thing Claude said." : "When Claude works on a film, each step shows here."), ...(r ? [h("div", { class: "meter", role: "progressbar", "aria-valuenow": share ? Math.round(share * 100) : null }, h("i", { style: `width:${(share ?? .04) * 100}%` }))] : []));
+  const made = S.talk ? showing() : mine.findLast(e => e.path), key = made ? made.path + made.t : "";
+  if ($("seen").dataset.key !== key || !$("seen").firstChild) {
+    $("seen").dataset.key = key; const view = h("div", { class: "view" });
+    $("seen").replaceChildren(view, h("div", { class: "row" }, h("span", { class: "soft path" }, made ? made.reference ? "Reference video" : made.label || base(made.path) : ""), made?.reference && S.talk.links.filter(l => l.startsWith("https://")).slice(0, 1).map(l => h("span", { class: "soft small cut-name", style: "max-width:300px" }, l)), made && !sample && h("button", { class: "push", onclick: () => attempt(() => D.shell.openPath(made.path)) }, "Open"), S.pin && h("button", { onclick: () => { S.pin = null; drawLive(); } }, "Show the newest"), made?.part && h("button", { onclick: () => jump(made.part) }, "Show in plan")));
+    if (!made) view.append(h("p", { class: "soft" }, "Pictures and videos appear here as they are made."));
+    else if (made.kind !== "video" && !/\.(mp4|mov|m4v)$/i.test(made.path)) picture(made.path).then(u => view.replaceChildren(u ? h("img", { src: u, alt: base(made.path) }) : h("p", { class: "soft" }, "That picture is gone.")));
+    else { view.append(h("p", { class: "soft" }, "Preparing a light copy")); desk(["clip", S.film || "chat", "--file", made.path, "--seconds", "180"]).then(x => blob(x.path, "video/mp4")).then(u => view.replaceChildren(h("video", { src: u, controls: true }))).catch(e => view.replaceChildren(h("p", { class: "soft" }, e.message))); }
+  }
+  const time = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }), rows = [];
+  if (S.talk) {
+    const strip = JSON.stringify([S.talk.media.map(m => m.path + m.t), made?.path]); if ($("seen").dataset.strip !== strip) { const x = $("strip")?.scrollLeft || 0; $("strip")?.remove(); $("seen").append(drawStrip()); $("strip").scrollLeft = x; $("seen").dataset.strip = strip; }
+    const feedKey = JSON.stringify([S.chat, S.talk.events.length, S.talk.events.at(-1)?.id, S.show, mine.length]); if ($("feed").dataset.key === feedKey) return; $("feed").dataset.key = feedKey;
+    const keep = $("feed").scrollTop, tall = $("feed").scrollHeight, focused = document.activeElement?.id;
+    const list = [...S.talk.events.filter(e => e.kind === "you" || e.kind === "rest" || S.show[e.kind]), ...mine].sort((a, b) => b.t - a.t).slice(0, 300);
+    const flip = (k, t) => h("label", { class: "switch" }, h("input", { type: "checkbox", id: "show-" + k, checked: S.show[k], onchange: e => { S.show[k] = e.target.checked; store.set("show", S.show); drawLive(); } }), t);
+    $("feed").replaceChildren(h("div", { class: "sift" }, flip("say", "Messages"), flip("think", "Thinking"), flip("do", "Steps")), ...list.map(e => ["plan", "saved"].includes(e.kind) ? h("div", { class: "ev " + (e.kind === "saved" ? "you" : "plan") }, h("time", { class: "num" }, time(e.t)), h("p", {}, (e.kind === "saved" ? "You: " : "") + e.text)) : chatRow(e, time)));
+    if (keep > 60) $("feed").scrollTop = keep + $("feed").scrollHeight - tall; if (focused?.startsWith("show-")) $(focused)?.focus({ preventScroll: true });
+    return;
+  }
+  $("strip")?.remove(); delete $("seen").dataset.strip; delete $("feed").dataset.key;
+  for (const e of mine.slice(-250).reverse()) {
+    const last = rows.at(-1); if (e.kind === "line" && last?.run === e.run && last.kind === "line" && /^\d+\/\d+/.test(e.text) && /^\d+\/\d+/.test(last.text)) continue;      // only the newest count
+    rows.push(e);
+  }
+  $("feed").replaceChildren(...rows.map(e => h("div", { class: "ev " + (e.kind === "saved" ? "you" : e.kind === "end" && e.code ? "bad" : e.kind) }, h("time", { class: "num" }, time(e.t)),
+    h("p", {}, e.kind === "start" ? friendly(e.text) : e.kind === "end" ? `${friendly(e.text)}: ${e.code ? "stopped with a problem" : "done"}` : e.kind === "saved" ? "You: " + e.text : e.text), e.part && parts().some(p => p.id === e.part) && h("button", { onclick: () => jump(e.part) }, "Show in plan"))));
+}
+const jump = id => { const p = parts().find(x => x.id === id); if (p) { S.tab = "plan"; select(p.id, null, p.start); } };
+let polling = false, seenPlan = 0;
+async function poll() {
+  if (polling || sample || document.hidden || !S.root) return; polling = true;
+  try {
+    const log = S.cache + "/activity.jsonl", st = await D.fs.stat(log).catch(() => null);
+    if (st && st.mtimeMs !== S.logged) {
+      const first = !S.logged; S.logged = st.mtimeMs;
+      const all = (await D.fs.readFile(log, "utf8")).split("\n").slice(-400).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } }), since = S.events.findLast(e => e.kind !== "plan")?.t || 0;
+      S.events = [...all, ...S.events.filter(e => e.kind === "plan")].sort((a, b) => a.t - b.t);
+      const news = all.filter(e => e.t > since && ["say", "saved", "end"].includes(e.kind));
+      if (!first && news.some(e => e.kind === "say")) toast(news.findLast(e => e.kind === "say").text);
+      if (!first && news.length && S.film) await refresh(true);
+    }
+    if (S.view?.file) { const p = await D.fs.stat(S.view.file).catch(() => null); if (p && p.mtimeMs !== seenPlan) { const first = !seenPlan || S.seenFile !== S.view.file; seenPlan = p.mtimeMs; S.seenFile = S.view.file; if (!first) await refresh(true); } }
+    else if (S.film && await D.fs.exists(S.view.folder + "/plan.json") | await D.fs.exists(S.view.folder + "/edit.json")) { await loadFilms(); await refresh(); toast("Claude has written the first plan."); }
+    await pollChat(); drawBusy(); if (S.tab === "live" && document.activeElement?.id !== "follow") drawLive();
+  } catch {} finally { polling = false; }
+}
+
+// ------------------------------------------------------------ buttons and keys
+const tab = t => { S.tab = t; store.set("tab", t); if (t !== "plan") stop(); draw(); };
+function handOver() {
+  if (sample) return attempt();
+  const v = S.view, text = `Work on the film "${v.title}" (${S.film}) in this project. First run: .venv/bin/resolve-editor desk brief ${S.film}\nIt lists my sources, my open notes and what I changed myself. Follow the ${v.kind === "long" ? "youtube-longform-editor" : "standalone-video-editor"} skill, and report your progress with "desk say" so I can follow along in the app.`;
+  navigator.clipboard.writeText(text).then(() => toast("Copied. Paste it into Claude Code in the project folder."), () => ask(h("h2", {}, "Request for Claude"), h("textarea", { rows: 7, value: text }), h("button", { onclick: () => $("ask").close() }, "Close")));
+}
+for (const b of document.querySelectorAll("nav button")) b.onclick = () => tab(b.dataset.tab);
+$("pick").onchange = e => openFilm(e.target.value); $("new-film").onclick = newFilm; $("undo").onclick = undo; $("redo").onclick = redo; $("save").onclick = save; $("hand").onclick = handOver; $("play").onclick = play;
+const hop = d => { const p = parts()[Math.max(0, Math.min(parts().length - 1, parts().indexOf(partAt(S.t)) + d))]; if (p) select(p.id, null, p.start); };
+$("back").onclick = () => hop(-1); $("next").onclick = () => hop(1);
+$("frames").onclick = () => attempt(async () => { const said = await run(["desk", "pictures", S.film], { job: "pictures" }); await refresh(); toast(said.trim().split("\n").at(-1)); }, "Taking a picture of every shot");
+$("zoom").oninput = e => { const mid = S.t; S.zoom = +e.target.value; store.set("zoom", S.zoom); drawTimeline(); $("roll").scrollLeft = mid * scale() - $("roll").clientWidth / 2; };
+$("roll").addEventListener("pointerdown", e => { if (e.target.id === "film") { const x = (e.clientX - $("film").getBoundingClientRect().left) / scale(); S.part = partAt(x).id; S.n = null; seek(x); draw(); } });
+addEventListener("keydown", e => {
+  if ($("ask").open || $("big").open) return; const typing = e.target.matches("input:not([type=range]):not([type=checkbox]),textarea,select"), cmd = e.metaKey || e.ctrlKey;
+  if (cmd && e.key === "s") { e.preventDefault(); save(); } else if (typing) return;
+  else if (cmd && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (S.tab !== "plan" || !parts().length || cmd) return;
+  else if (e.key === " " && !e.target.matches("button")) { e.preventDefault(); play(); }
+  else if (e.key.startsWith("Arrow") && !e.target.matches("input") && /Left|Right/.test(e.key)) { e.preventDefault(); const p0 = S.part; seek(S.t + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 1 : 1 / S.view.fps)); S.part = partAt(S.t).id; if (S.part !== p0) { S.n = null; draw(); } }
+  else if ((e.key === "Backspace" || e.key === "Delete") && chosen()) { const c = chosen(); S.n = null; change({ do: "drop-cover", part: S.part, n: c.n, clip: c.clip }); }
+});
+const ro = new ResizeObserver(() => { if (S.view && !$("plan").hidden) drawTimeline(); }); ro.observe($("roll"));
+
+// ------------------------------------------------------------ starting
+const loadFilms = async () => { S.films = await desk(["films"]); };
+function installer() {
+  const b = h("button", { class: "main", hidden: true });
+  D0?.install?.state().then(s => { const open = s === "installed" && D0.install.open; if (!open && s !== "available") return; b.hidden = false; b.textContent = open ? "Open the app" : "Install as app"; b.onclick = () => D0.install[open ? "open" : "request"]().catch(e => toast(e.message)); }).catch(() => {});
+  return h("span", { class: "row push" }, h("span", { class: "soft small" }, "Install it from the Claude desktop app."), b);
+}
+let D0 = null;
+function icon() {
+  const c = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }), g = c.getContext("2d"), box = (x, y, w, hh, f) => { g.fillStyle = f; g.fillRect(x, y, w, hh); };
+  box(0, 0, 256, 256, "#282828"); box(24, 58, 96, 58, "#7fc0dc"); box(128, 58, 60, 58, "#7fc0dc"); box(24, 126, 208, 44, "#d9cfbd"); box(24, 180, 74, 20, "#e9a0b4"); box(150, 30, 10, 196, "#ff5a3c"); return c.toDataURL("image/png");
+}
+async function findProject() {
+  const home = S.home = (await D.os.info()).homedir, ok = async p => p && await D.fs.exists(p + "/resolve_tools/desk.py").catch(() => false);
+  for (const p of [store.get("root"), ...["Developer", "Projects", "Documents", "Code", "code", "dev", "src", "Desktop", ""].map(d => [home, d, "claude-video-editor"].filter(Boolean).join("/"))]) if (await ok(p)) return p;
+  return new Promise(done => { const path = h("input", { id: "root", type: "text", placeholder: home + "/claude-video-editor" }); ask(h("h2", {}, "Where is the project?"), h("p", { class: "soft" }, "The folder that holds claude-video-editor on this Mac."), h("label", { for: "root" }, "Folder", path), h("div", { class: "row" }, h("button", { class: "main push", onclick: async () => { const p = path.value.trim().replace(/^~/, home).replace(/\/+$/, ""); if (await ok(p)) { $("ask").close(); done(p); } else toast("There is no claude-video-editor in that folder."); } }, "Open"))); });
+}
+async function begin() {
+  $("empty").hidden = false; $("empty").replaceChildren(h("h2", {}, "Film desk needs to read your project"), h("p", { class: "soft" }, "It reads and changes files in the claude-video-editor folder and runs its commands. Claude will ask you to allow this once for each new version."), h("button", { class: "main", onclick: start }, "Open my films"));
+  if (await D.permissions.state("full-access").catch(() => "") === "granted") start();
+}
+async function start() {
+  try {
+    S.root = await findProject(); store.set("root", S.root);
+    S.python = await D.fs.exists(S.root + "/.venv/bin/python") ? S.root + "/.venv/bin/python" : "python3";
+    S.cache = (await run(["cache", "path"])).trim(); await loadFilms(); await poll(); setInterval(poll, 1000);
+    const film = [kept.film, store.get("film"), S.films[0]?.film].find(f => S.films.some(x => x.film === f));
+    if (film) { await openFilm(film); if (kept.t) { S.part = kept.part; seek(Math.min(kept.t, S.view.seconds)); draw(); } } else draw();
+  } catch (e) { $("empty").replaceChildren(h("h2", {}, "Film desk could not start"), h("p", {}, /^EPERM/.test(e.message) ? "It was not allowed to read your files." : e.message), h("div", { class: "row" }, h("button", { class: "main", onclick: start }, "Try again"), h("button", { onclick: () => D.permissions.manage().catch(() => {}) }, "Permissions"))); }
+}
+function sampleFilm() {
+  const text = [["hook", null, "If you want a quiet house by the river, stay with me for the next ten minutes.", 11, 3], ["welcome", null, "Welcome to River House. I will walk you through every room.", 9, 1], ["location", "Location", "The station is six minutes on foot, and the market is just behind it.", 19, 4], ["rooms", "The rooms", "Three bedrooms upstairs, and the kitchen opens to the garden.", 24, 5], ["price", "Price", "Here is what it costs, and what that includes.", 14, 2]];
+  const names = ["river", "front door", "street", "station", "market", "stairs", "kitchen", "garden", "bedroom", "window"]; let t = 0, k = 0; const lines = [];
+  const parts = text.map(([id, chapter, line, len, n]) => { const start = t, ws = line.split(" "), each = Math.min(.5, len / (ws.length + 1)); t += len; lines.push([start + .3, start + ws.length * each, line]);
+    return { id, chapter, clip: "take " + id, file: "/Sample/" + id + ".mp4", in: 2, out: 2 + len, start, end: t, zoom: 1, center: [.5, .5], looks: [], frames: 0, mic: null, host_mic: "left", online: true, words: ws.map((w, i) => [w, r2(2.3 + i * each), r2(2.3 + (i + .9) * each)]),
+      covers: Array.from({ length: n }, (_, i) => { const at = 2 + (i + .55) * len / (n + .4), s = Math.min(2.6, len / (n + 1)); return { n: i, clip: names[k++ % names.length], file: "/Sample/cutaway.mp4", at: r2(at), in: 0, seconds: r2(s), start: start + at - 2, end: start + at - 2 + s, zoom: 1, center: [.5, .5], online: true }; }) }; });
+  const now = Date.now() / 1000;
+  S.films = [{ film: "sample", title: "River House (sample)" }]; S.film = "sample"; S.part = "location"; S.t = parts[2].start + 1;
+  S.view = { film: "sample", title: "River House (sample)", kind: "long", size: [1920, 1080], fps: 30, seconds: t, parts, lines, media: {}, lists: [{ heading: "3 reasons", start: 22, end: 38, rows: [] }], labels: [{ lines: ["3 bedrooms"], start: 44, end: 50 }], offline: [], problems: [], warnings: [], notes: [{ id: "a", part: "location", text: "Show the station sooner", done: false }],
+    sources: [{ id: "1", kind: "reference", label: "house-tour.mp4", path: "/Sample/house-tour.mp4", purpose: "follow", note: "Same calm pace", online: true }, { id: "2", kind: "script", label: "script.txt", path: "/Sample/script.txt", text: text.map(x => x[2]).join("\n"), note: "", online: true }, { id: "3", kind: "music", label: "piano.mp3", path: "/Sample/piano.mp3", use: false, note: "", online: true }] };
+  S.events = [{ t: now - 90, kind: "start", run: "a", text: "footage scan" }, { t: now - 60, kind: "end", run: "a", text: "footage scan", code: 0 }, { t: now - 40, kind: "say", text: "Shortening the hook and moving the river shot forward", part: "hook" }, { t: now - 20, kind: "saved", text: "Trimmed price from 2-18 to 2-16 s" }];
+}
+let kept = {};
+window.claude?.hot?.snapshot?.(() => ({ film: S.film, tab: S.tab, t: S.t, part: S.part, typed: S.typed }));
+async function boot(data) {
+  kept = data || {}; S.tab = kept.tab || store.get("tab", "plan"); S.typed = kept.typed || {}; S.zoom = store.get("zoom", 0); S.show = { ...S.show, ...store.get("show", {}) }; $("zoom").value = S.zoom;
+  sample = true; sampleFilm(); draw();                            // something real to look at while the app finds out where it runs
+  D0 = await window.claude?.use?.("desktop") ?? null;
+  if (D0?.fs) {
+    D = D0; sample = false; Object.assign(S, { films: [], film: null, view: null, events: [], part: null, t: 0 }); draw();
+    D.app.dock.setIcon(icon()).catch(() => {}); D.window.setOptions({ width: 1320, height: 860, minWidth: 420, minHeight: 480, backgroundColor: "#1d1d1d" }).catch(() => {});
+    begin();
+  } else draw();
+}
+const hot = window.claude?.hot; hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}
+</script>
+</body>
+</html>

@@ -450,7 +450,10 @@ def render(edit: dict[str, Any], out: Path | None = None, draft: bool = False, m
         to_edit_colour(edit, piece, probe(media_file(edit, edit["media"][piece.clip]["path"])), hdr, work / "luts")
     log(f"Picture: {len(placed.pieces)} pieces, {'HDR' if hdr else 'SDR'}, {size[0]}x{size[1]}")
     with ThreadPoolExecutor(2) as pool:
-        pieces = list(pool.map(lambda p: render_piece(edit, p, placed.fps, size, hdr, work), placed.pieces))
+        pieces = []
+        for piece in pool.map(lambda p: render_piece(edit, p, placed.fps, size, hdr, work), placed.pieces):
+            pieces.append(piece)
+            log(f"  {len(pieces)}/{len(placed.pieces)} pieces")
     log("Sound")
     mix_audio(edit, placed, work / "mix.wav")
     log("Titles and final file")

@@ -20,21 +20,24 @@ class LongPool(FakePool):
 
     def __init__(self, project="Demo"):
         super().__init__()
-        self.project, self.names, self.titles, self.linked = project, {}, [], 0
+        self.project, self.names, self.titles, self.linked, self.late = project, {}, [], 0, 0
 
     def GetName(self): return self.project
     def SetTrackName(self, kind, n, name): self.names[kind, n] = name
     def GetTrackName(self, kind, n): return self.names.get((kind, n), "")
     def SetCurrentTimecode(self, text): self.playhead = text
     def SetClipsLinked(self, *_): self.linked += 1
-    def DeleteClips(self, *_): return True
+    def DeleteClips(self, *_):
+        self.items["subtitle", 1] = []
+        return True
 
     def AppendToTimeline(self, asked):
         a = asked[0]
         if "recordFrame" not in a:                             # subtitles go in at the playhead
             assert self.playhead == "01:00:00:00"
+            late, self.late = self.late, 0                     # how far off the first try lands
             for start in (108003, 108045, 108060):
-                self.items.setdefault(("subtitle", 1), []).append(mock.Mock(**{"GetStart.return_value": start}))
+                self.items.setdefault(("subtitle", 1), []).append(mock.Mock(**{"GetStart.return_value": start + late}))
             return
         super().AppendToTimeline(asked)
         item = self.items["video" if a["mediaType"] == 1 else "audio", a["trackIndex"]][-1]
@@ -109,6 +112,22 @@ class YoutubeTests(RenderedCase):
         covers[0]["seconds"] = 0.2
         self.assertTrue(any("flashes" in w for w in youtube.lay_out(self.plan(parts=parts, lists=[])).warnings))
 
+    def test_the_shade_behind_the_contact_has_no_edge(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        with youtube.need_pillow()[0].open(youtube.shade(self.root, "corner", (960, 540))) as picture:
+            dark = picture.getchannel("A")
+        self.assertGreater(dark.getpixel((60, 40)), 150)
+        self.assertLess(max(max(dark.crop((425, 0, 960, 540)).getextrema()), max(dark.crop((0, 212, 960, 540)).getextrema())), 12)
+
+    def test_a_part_can_change_its_framing_without_losing_a_frame(self):
+        frames = [{"at": 0.0, "zoom": 1.3, "center": [0.4, 0.5]}, {"at": 0.5, "zoom": 1.1}]
+        plan = self.plan(parts=[{"id": "two", "clip": "a", "in": 0.0, "out": 1.0, "frames": frames}], lists=[])
+        got = youtube.shots(youtube.lay_out(plan).parts[0], 30)
+        self.assertEqual([(s["start"], s["end"], s["in"], s["zoom"]) for s in got], [(0, 15, 0.0, 1.3), (15, 30, 0.5, 1.1)])
+        frames[1]["at"] = 1.2
+        with self.assertRaisesRegex(edit.EditError, "outside the part"):
+            youtube.lay_out(self.plan(parts=[{"id": "two", "clip": "a", "in": 0.0, "out": 1.0, "frames": frames}], lists=[]))
+
     def test_corrections_reach_over_several_words(self):
         words = [["a", 0, 1], ["semi", 1, 2], ["-D", 2, 3], ["by", 3, 4], ["Architect", 4, 5], ["Planet,", 5, 6], ["Melton's", 6, 7]]
         fixed = youtube.corrected(words, [["architect planet", "Arked Esplanade"], ["Melton", "Malton"]])
@@ -135,10 +154,36 @@ class YoutubeTests(RenderedCase):
         chapter = pool.titles[0]
         self.assertEqual(chapter.position, {"trackIndex": youtube.TRACKS["chapters"], "startFrame": 108054})
         self.assertIn(mock.call("StyledText", "Demo"), chapter.tools[1].SetInput.mock_calls)
+        contact = next(t for t in pool.titles if t.preset == "Clean and Simple")
+        contact.GetFusionCompByIndex.return_value.FindTool.assert_called_once_with("Transform1")
         self.assertEqual([mics.channels_of(i) for i in pool.items["audio", 1]], [[2, 2], [2, 2]])
         self.assertEqual((done["items"]["A1"], done["items"]["S1"]), (2, 3))
         self.assertFalse(any("music" in name.lower() for name in pool.names.values()))
         self.assertFalse(pool.saved)
+
+    @unittest.skipUnless(HAS_NUMPY, "needs numpy")
+    def test_one_microphone_for_the_whole_film_unless_two_hosts_are_seen_together(self):
+        heard = {"case": "two-voices", "play": "right", "left_db": -38.0, "right_db": -30.0, "why": ""}
+        plan = self.plan(host={"name": "Ann", "mic": "left"},
+                         parts=[{"id": "one", "clip": "a", "in": 0.1, "out": 1.9}, {"id": "two", "clip": "a", "in": 0, "out": 1, "mic": "both"}])
+        pool = LongPool()
+        with mock.patch.object(youtube, "connect", return_value=pool), mock.patch.object(mics, "listen", return_value=heard):
+            done = youtube.build(plan)
+        self.assertEqual([mics.channels_of(i) for i in pool.items["audio", 1]], [[1, 1], [1, 2]])
+        self.assertTrue(any("one: the right is louder" in w for w in done["warnings"]))
+        self.assertTrue(any("two hosts are seen" in w for w in youtube.lay_out(plan).warnings))
+        with self.assertRaisesRegex(youtube.EditError, "host.mic must be left or right"):
+            youtube.lay_out(self.plan(host={"name": "Ann", "mic": "both"}))
+
+    @unittest.skipUnless(HAS_NUMPY, "needs numpy")
+    def test_subtitles_that_land_in_the_wrong_place_are_laid_again(self):
+        pool = LongPool()
+        pool.late = 9000
+        with mock.patch.object(youtube, "connect", return_value=pool), mock.patch.object(youtube.time, "sleep"), \
+             mock.patch.object(mics, "listen", return_value={"case": "same", "play": "both", "why": ""}):
+            done = youtube.build(self.plan())
+        self.assertEqual([i.GetStart() for i in pool.items["subtitle", 1]], [108003, 108045, 108060])
+        self.assertFalse(any("subtitle" in w for w in done["warnings"]))
 
     @unittest.skipUnless(HAS_NUMPY, "needs numpy")
     def test_the_intros_own_sound_stays_off_until_asked_for(self):
@@ -158,6 +203,23 @@ class YoutubeTests(RenderedCase):
             self.assertEqual(cli.main(["youtube", "build", str(self.root / "plan.json")]), 1)
         self.assertIn("--yes", said.getvalue())
         self.assertEqual((pool.calls, pool.clips), ([], []))
+
+    def test_an_exported_film_is_checked_by_its_sound(self):
+        plan, film = self.plan(host={"mic": "left"}), self.root / "film.wav"
+        with self.assertRaises(edit.EditError):
+            youtube.listen_back(film, plan)
+        film.write_bytes(b"")
+        voices = {"case": "two-voices", "play": "left", "left_db": -30.0, "right_db": -33.0, "why": ""}
+        heard = [{"play": "left", "why": "the left microphone in both ears"}, {"play": "both", "why": "one in each ear"}]
+        with mock.patch.object(mics, "listen", side_effect=lambda *_: dict(voices)), mock.patch.object(mics, "played", side_effect=heard) as played:
+            results = youtube.listen_back(film, plan)
+        self.assertEqual([passed for passed, _ in results], [True, False])
+        self.assertIn("part two: one in each ear, wanted left", results[1][1])
+        self.assertEqual(played.call_args_list[1].args[3:], (0.0, 1.0))
+        with contextlib.redirect_stdout(io.StringIO()) as said, mock.patch.object(youtube, "listen_back", return_value=results):
+            (self.root / "plan.json").write_text(json.dumps({k: v for k, v in plan.items() if k != "_folder"}))
+            self.assertEqual(cli.main(["youtube", "verify", str(self.root / "plan.json"), "--sound", str(film)]), 1)
+        self.assertRegex(said.getvalue(), "ok .*part one(.|\n)*CHECK .*part two")
 
 
 class OutlineTests(unittest.TestCase):

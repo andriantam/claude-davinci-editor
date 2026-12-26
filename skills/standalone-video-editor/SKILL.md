@@ -19,12 +19,27 @@ ffmpeg must be installed. Commands below are `.venv/bin/resolve-editor ...`.
 | To do this | Use | Section |
 |---|---|---|
 | Learn from a reference video | `study` | 1 |
-| Choose footage | `footage scan`, `footage match` | 2 |
+| Choose footage | `footage scan`, `footage tag`, `footage find`, `footage match` | 2 |
 | Arrange it into a first cut | `edit new --script --footage` | 4 |
 | Colour, text, stabilising | keys in the edit file; `edit stills`, `edit white` | 5 |
 | Export HDR, and prove it is right | `edit render`, `edit verify` | 6 |
 
-Skip section 1 when there is no reference to follow.
+Skip section 1 when there is no reference to follow. To learn a whole style from its best videos ("study the best travel vlogs"), use the
+**study-format** skill; to build from one, **build-from-format**, which leads back here for the cutting.
+
+## The user may be following in the app
+
+For a request that came from the Film desk page, follow the film-desk skill too: every draft and finished video has to go back to the page, or the user never sees it.
+The timeline editor (`app/studio.html`) shows a film's sources, plan and live progress. When the film already exists in it:
+
+1. **Start with `resolve-editor desk brief FILM`.** It lists the reference, footage, script and sound the user supplied,
+   their open notes, and what they changed themselves.
+2. **The user's changes are already in the plan file.** Edit that file. Never generate it again from an older script,
+   such as a `make_plan.py`, without carrying those changes over. The version before each of their saves is in `history/`.
+3. **Music on the list is not a request for music.** Use it only when the brief says the user asked for it.
+4. **Say what you are doing**, at each real step: `resolve-editor desk say FILM "Shortening the hook" --part hook`, with
+   `--picture FILE` when there is something to see. Commands show their own progress.
+5. **Close notes** when dealt with: `resolve-editor desk done FILM ID --answer "cut 4 s"`.
 
 ## 1. Study the reference
 
@@ -66,9 +81,12 @@ resolve-editor footage match SHOOT script.txt
 sheets**. Give `--language`: short takes with foreign place names are otherwise misheard. For a large stock library,
 scan only the folders that fit, with `--no-speech`.
 
+`tag` works out what every clip shows, every two seconds, so that a line about a bus finds the bus, and `find SHOOT bus` lists every one with its
+seconds, how sure it is, and a picture sheet. `maybe` is wrong about half the time: look first. How to add what you saw: build-from-format, section 2.
+
 `match` takes a script with one line per idea and lists the takes that say it, best first. Headings and bullets are
-ignored. It says when a line, or part of one, was never recorded. "By name" cutaways come from file and folder names
-only, so look at the picture before using one.
+ignored. It says when a line, or part of one, was never recorded. `shows` and `look first` come from the tags;
+"by name", without tags, only from file and folder names. Look at the picture before using any.
 
 - Prefer the presenter's own recorded lines. Write the script from what was really said, best takes only.
 - A cutaway must show the thing being said at that moment. Never use a blank wall or a loosely related view.
@@ -126,7 +144,8 @@ House defaults. The reference or the user's wishes override them:
   music in an edit. When the user does ask, it sits under the voice.
 - The presenter's voice is always heard, in both ears. Some shoots record two microphones on one track, one left and one right:
   `resolve-editor footage mics CLIP --from S --to S` says who is where in the stretch used, and `edit check` points out scenes whose
-  `voice.channel` does not fit. Play the speaker's side on both sides, unless a second person is clearly heard on the other: then keep both.
+  `voice.channel` does not fit. Play the speaker's side on both sides. Keep both (`mix`)
+  only when two hosts are seen on screen talking to each other; a second voice alone is usually someone chatting off camera.
 
 ## 6. Render and check
 
@@ -162,3 +181,8 @@ If Resolve refuses, look for an open message there. Follow the guardrails in the
 - Everything generated stays in the cache: `studies/<name>/`, `footage/<name>/` and `edits/<name>/`. Never commit it.
 - Say plainly whether a video was made in Resolve or outside it.
 - Keep heavy work to one render at a time.
+
+## Maps
+
+When a film needs a map, directions, or a drive from one place to another, use the `draw-map` skill
+(`skills/draw-map/SKILL.md`). It makes a finished clip from real roads. Place it like any other clip.

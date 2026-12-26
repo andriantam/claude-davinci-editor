@@ -19,7 +19,11 @@ Layout (every path is relative to the root):
   resolve/projects/<slug>/notes/                         human notes (never generated)
   resolve/projects/<slug>/archive/                       files moved here by hand
   studies/<slug>/                                        what was learned from a reference video
+  formats/<slug>/                                        a style learned from its best videos: candidates, comparison, format.md
+  tools/                                                 the picture and sound helper, compiled once
   edits/<slug>/                                          edit files, their scripts and finished videos
+  desk/<slug>/                                           pictures and previews for the app
+  activity.jsonl                                         the live log the app follows
 
 The root contains a .gitignore with a single "*", so nothing under it can be committed,
 even if the cache is moved somewhere inside another repository.
@@ -56,8 +60,11 @@ can be deleted at any time, EXCEPT edits/, which holds your edit files and finis
     resolve/projects/<slug>/notes/              human notes; keep them here, not in git
     resolve/projects/<slug>/archive/            files moved here by hand
     studies/<slug>/                             what was learned from a reference video
+    formats/<slug>/                             a style learned from its best videos; format.md is written by hand, keep it
     footage/<slug>/                             index of a shoot: transcripts and picture sheets
-    edits/<slug>/                               edit files, scripts and finished videos: keep these
+    edits/<slug>/                               edit files, scripts, sources, notes and finished videos: keep these
+    desk/                                       pictures and previews for the app, made again when needed
+    activity.jsonl                              what the tools did lately, for the app; trims itself
 """
 
 
@@ -154,7 +161,7 @@ def status(root: Path | None = None) -> list[dict[str, Any]]:
     if projects.exists():
         for folder in sorted(p for p in projects.iterdir() if p.is_dir()):
             entries.append(_summarise(f"resolve/projects/{folder.name}", folder))
-    for kind in ("studies", "footage", "edits"):
+    for kind in ("studies", "formats", "footage", "edits"):
         if (root / kind).exists():
             for folder in sorted(p for p in (root / kind).iterdir() if p.is_dir()):
                 entries.append(_summarise(f"{kind}/{folder.name}", folder))

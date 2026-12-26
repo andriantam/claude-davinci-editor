@@ -128,9 +128,29 @@ class MicTests(unittest.TestCase):
             found = mics.judge(self.sound((4, left, right), (1, -75, -74), (3, left, right)))
             self.assertEqual((found["case"], found["play"]), ("two-mics", play))
 
-    def test_a_clear_second_person_is_never_silenced(self):
+    def test_a_second_person_is_reported_but_only_one_microphone_plays(self):
         found = mics.judge(self.sound((6, -30, -50), (2, -51, -33), (4, -30, -50)))
-        self.assertEqual((found["case"], found["play"]), ("two-voices", "both"))
+        self.assertEqual((found["case"], found["play"]), ("two-voices", "left"))
+        self.assertIn("second person on the right, clear for 2.0 s, is left out", found["why"])
+
+    def test_a_presenter_keeps_the_same_side_in_every_take(self):
+        def takes(**cases):
+            return {k: {"case": case, "play": play, "left_db": -38.0, "right_db": level, "why": ""} for k, (case, play, level) in cases.items()}
+        found = takes(a=("one-side", "left", -60.0), b=("two-mics", "left", -50.0), loud=("two-voices", "right", -27.0))
+        notes = mics.settle(found)                             # the other host chats louder than the presenter speaks
+        self.assertEqual([f["play"] for f in found.values()], ["left"] * 3)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("loud: the right is louder", notes[0])
+        found = takes(a=("one-side", "left", -60.0), b=("one-side", "left", -60.0), c=("two-mics", "right", -30.0), d=("two-voices", "right", -30.0))
+        notes = mics.settle(found)                             # the clear takes disagree: maybe someone else is on screen
+        self.assertEqual([f["play"] for f in found.values()], ["left", "left", "right", "right"])
+        self.assertRegex(notes[0], "on the right in c, .*who is on screen")
+        mics.settle(found, "left")                             # the presenter's side is known
+        self.assertEqual({f["play"] for f in found.values()}, {"left"})
+        dead = takes(a=("one-side", "right", -30.0))
+        dead["a"]["left_db"] = -90.0
+        self.assertIn("nothing on the left", mics.settle(dead, "left")[0])
+        self.assertEqual(dead["a"]["play"], "right")           # never a silent presenter
 
     def test_a_cough_or_faint_voice_on_the_other_side_is_not_a_second_person(self):
         self.assertEqual(mics.judge(self.sound((6, -30, -50), (0.3, -55, -32), (4, -30, -50)))["play"], "left")
@@ -142,14 +162,14 @@ class MicTests(unittest.TestCase):
 
     def test_only_the_part_used_decides(self):
         sound = self.sound((4, -30, -50), (3, -51, -32))
-        self.assertEqual(mics.judge(sound)["play"], "both")
+        self.assertEqual(mics.judge(sound)["case"], "two-voices")
         self.assertEqual(mics.judge(sound[:4 * mics.RATE])["play"], "left")
         self.assertEqual(mics.judge(sound[4 * mics.RATE:])["play"], "right")
 
     def test_ordinary_stereo_silence_and_a_dead_side(self):
         voice = self.sound((4, -30, -30))
         voice[:, 1] = voice[:, 0] * 0.95
-        self.assertEqual(mics.judge(voice)["case"], "same")
+        self.assertEqual((mics.judge(voice)["case"], mics.judge(voice)["play"]), ("same", "left"))
         self.assertEqual(mics.judge(self.sound((4, -70, -71)))["case"], "quiet")
         dead = self.sound((4, -28, -30))
         dead[:, 1] = 0
@@ -161,12 +181,38 @@ class MicTests(unittest.TestCase):
         item.GetSourceAudioChannelMapping.side_effect = lambda: item.now
         mics.assign(item, "right")
         self.assertEqual(mics.channels_of(item), [2, 2])
+        asked = [c for c in item.mock_calls if "Set" in c[0]]  # off and on afterwards, or Resolve goes on playing both
+        self.assertEqual([(c[0], c.args[0]) for c in asked[1:]], [("SetClipEnabled", False), ("SetClipEnabled", True)])
+        item.reset_mock()
+        item.GetClipEnabled.return_value = False               # a clip that is off stays off
+        mics.assign(item, "right")
+        self.assertEqual([c.args[0] for c in item.SetClipEnabled.mock_calls], [True, False])
+        item.SetClipEnabled.return_value = False
+        with self.assertRaises(media.MediaError):
+            mics.assign(item, "right")
         item.SetSourceAudioChannelMapping.reset_mock()
         mics.assign(item, "both")                              # left alone, not rewritten
         item.SetSourceAudioChannelMapping.assert_not_called()
         item.GetSourceAudioChannelMapping.side_effect = lambda: mics.mapping("both")
         with self.assertRaises(media.MediaError):
             mics.assign(item, "left")
+
+    def test_a_finished_film_shows_which_microphone_is_really_heard(self):
+        import numpy as np
+        slack = int(mics.RATE * mics.SLACK)
+        clip = self.sound((9, -30, -50), (3, -60, -33), (5, -32, -52))
+        used, music = clip[slack:-slack], self.sound((17, -45, -45))[::-1][slack:-slack]
+        late = np.concatenate([np.zeros((400, 2), "f4"), used])[:len(used)]                       # a frame late
+        left, right = late[:, :1], late[:, 1:]
+        for heard, play in ((np.hstack([left, left]), "left"), (np.hstack([right, right]), "right"), (late, "both"), (np.hstack([left + right] * 2), "both")):
+            self.assertEqual(mics.compare(heard * 8 + music, clip)["play"], play)                 # louder, with another sound under it
+        self.assertEqual(mics.compare(music, clip)["play"], "unknown")
+        hum = np.ones(24) / 24                                  # as low as a voice
+        clip = np.stack([np.convolve(clip[:, side], hum, "same") for side in (0, 1)], axis=1)
+        used = clip[slack:-slack]
+        fast = np.stack([np.interp(np.arange(len(used)) * 1.001, np.arange(len(used)), used[:, side]) for side in (0, 1)], axis=1)
+        self.assertEqual(mics.compare(fast[:, [0, 0]], clip)["play"], "left")                     # 29.97 pictures a second played at 30
+        self.assertEqual(mics.compare(fast, clip)["play"], "both")
 
 
 class FakePool:
@@ -609,6 +655,7 @@ class FramingTests(unittest.TestCase):
         got = build.framing({"width": 3840, "height": 2160}, (1080, 1920), 1, (0.5, 0.5))
         self.assertAlmostEqual(got["ZoomX"], 3.1605, places=3)
         self.assertEqual((got["Pan"], got["Tilt"]), (0, 0))
+        self.assertEqual(got["Scaling"], 2)                   # or a project that fills the frame crops the clip twice
 
     def test_pan_stops_at_the_edge_of_the_picture(self):
         got = build.framing({"width": 3840, "height": 2160}, (1080, 1920), 1, (0, 0.5))
